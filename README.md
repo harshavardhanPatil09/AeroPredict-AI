@@ -20,7 +20,7 @@ How many operating cycles does an engine have left? AeroPredict AI uses the late
 On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against a 125-cycle capped target. On FD002, a single global transformation using ZCA whitening achieved **19.38 cycles RMSE**. Scaling sensors separately for six operating conditions performed best at **17.63 cycles RMSE**.
 
 > [!NOTE]
-> This repository currently publishes the research overview and validation findings. Source code, trained weights, datasets and generated reports remain outside this release.
+> The workspace includes code and saved model outputs. Raw files and processed training arrays are excluded from Git. Run `prepare_data.py` before running the checks.
 
 <p align="center">
   <img src="https://upload.wikimedia.org/wikipedia/commons/7/75/Turbofan_operation.svg" width="570" alt="Cross-section of a high-bypass turbofan showing airflow through the fan, compressor, combustion chamber and turbines">
@@ -158,6 +158,37 @@ Condition-specific scaling reduced RMSE by another 1.75 cycles compared with whi
 
 </details>
 
+## Prediction intervals and sensor outages
+
+A separate FD001 CNN-GRU estimates the 5th, 50th and 95th percentiles of remaining life capped at 125 cycles. Its 24-filter causal convolution and 32-unit GRU use attention and ordered quantiles. Training runs for 16 epochs with pinball loss, AdamW at 0.002 and batches of 128. Random gaps, channel loss, block outages and noise are simulated during training. Each window carries a sensor availability mask. Gaps use the last observed reading in the window or the training mean when no earlier reading exists.
+
+Split conformal calibration used one uniformly sampled observed cycle per reserved engine. With only 15 calibration engines, the largest sampled miss set the correction at 2.16 cycles per side before clipping to [0, 125]. On clean validation data the calibrated interval covered **13 of 15 sampled endpoints (86.7%)**. The nominal target is 90%. The 3,160 overlapping windows below provide a separate trajectory summary. Coverage may change under distribution shift.
+
+| Validation condition | Median MAE | Coverage | Mean interval width |
+|---|---:|---:|---:|
+| Clean | 9.58 | 91.7% | 34.77 |
+| Random loss of 10% | 9.83 | 91.6% | 35.82 |
+| Random loss of 30% | 10.28 | 92.3% | 38.77 |
+| Sensor S4 unavailable | 10.72 | 90.6% | 37.99 |
+| All sensors offline for 10 cycles per 50 | 9.94 | 90.8% | 35.90 |
+| Gaussian noise at 0.2 training standard deviations | 10.23 | 90.0% | 35.00 |
+
+For engine 007 at cycle 240, the quantile model predicted a median of **26.14 cycles** with an interval of **14.61–38.05**. The observed target was 19. The earlier prediction example uses a different model, the LSTM.
+
+Integrated Gradients measures each channel's signed contribution relative to a window of training means with the same availability mask. Temporal occlusion replaces successive five-cycle blocks with those means and measures the change in the median. Both describe model behavior and cannot establish a physical fault cause.
+
+### Run the reliability study
+
+After preparing FD001, run the training command once. Skip it to reuse the saved model and calibration. Run the remaining commands to regenerate the report and explain any recorded validation example.
+
+```powershell
+.\.venv\Scripts\python.exe -B train_uncertainty.py
+.\.venv\Scripts\python.exe -B evaluate_robustness.py
+.\.venv\Scripts\python.exe -B explain_prediction.py --engine 7 --cycle 240
+```
+
+The model, calibration settings, chart, predictions, report and per-example explanations are in `artifacts/reliability/`.
+
 ## Reproducibility
 
 | Dataset | Training engines | Validation engines | Reserved for calibration | Validation windows |
@@ -168,9 +199,9 @@ Condition-specific scaling reduced RMSE by another 1.75 cycles compared with whi
 - **Environment** — Python 3.11, NumPy 2.2.6, PyTorch 2.7.1, XGBoost 3.0.2 and Matplotlib 3.10.3.
 - **Data separation** — Seed 42 determines the engine split before window generation. All scaling statistics and the six FD002 K-means centers come from training engines.
 - **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
-- **Training** — Neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
+- **Training** — The point-estimate neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
 - **Selection** — The lowest capped validation RMSE selects each checkpoint. The same validation engines supply the reported results. Official test endpoints remain reserved.
-- **Verification** — Ten automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics and operating-condition clustering.
+- **Verification** — Sixteen automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics operating-condition clustering, quantiles, calibration, missing readings and attribution completeness.
 
 ## Local workspace
 
@@ -198,7 +229,7 @@ The verifier reloads three FD001 temporal models and all three FD002 models, inc
 <details>
 <summary>Implementation guide for the full project workspace</summary>
 
-The following commands document the local implementation. They require the source files and dependencies, which are outside this README-only release.
+Run the following commands from the project root.
 
 | Entry point | Purpose |
 |---|---|
@@ -230,8 +261,8 @@ Training again replaces the corresponding saved checkpoints and reports.
 - [x] Validate simulated engine trajectories and build engine-independent splits.
 - [x] Compare five models on FD001 and three scaling methods on FD002.
 - [ ] Repeat experiments across seeds and extend evaluation to FD003 and FD004.
-- [ ] Calibrate prediction intervals on reserved engines and measure coverage under sensor outages.
-- [ ] Evaluate sensor attribution with Integrated Gradients and temporal occlusion.
+- [x] Calibrate FD001 prediction intervals and measure coverage under sensor outages.
+- [x] Explain FD001 medians with Integrated Gradients and temporal occlusion.
 - [ ] Build a FastAPI inference service and React dashboard for recorded fleet replay.
 - [ ] Report independent endpoint metrics and per-engine trajectory errors.
 
