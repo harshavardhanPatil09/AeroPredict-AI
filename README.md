@@ -1,0 +1,216 @@
+<div align="center">
+
+# AeroPredict AI
+
+**Estimating the remaining useful life of simulated turbofan engines**
+
+![Python 3.11](https://img.shields.io/badge/Python-3.11-306998)
+![PyTorch 2.7.1](https://img.shields.io/badge/PyTorch-2.7.1-CC442A)
+![XGBoost 3.0.2](https://img.shields.io/badge/XGBoost-3.0.2-086B63)
+![NASA C-MAPSS](https://img.shields.io/badge/NASA_C--MAPSS-FD001_%C2%B7_FD002-243B64)
+
+[Overview](#overview) · [Prediction example](#prediction-example) · [Architecture](#architecture) · [Results](#results) · [Reproducibility](#reproducibility) · [Roadmap](#roadmap)
+
+</div>
+
+## Overview
+
+How many operating cycles does an engine have left? AeroPredict AI uses the latest 30 cycles of sensor measurements to estimate **remaining useful life (RUL)**. The project investigates how well models generalize to unseen engines and how changes in operating conditions affect their predictions.
+
+On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against a 125-cycle capped target. On FD002, scaling sensors separately for six operating conditions reduced validation RMSE from **41.66 to 17.63 cycles** in a preliminary experiment.
+
+> [!NOTE]
+> This repository currently publishes the research overview and validation findings. Source code, trained weights, datasets and generated reports remain outside this release.
+
+<p align="center">
+  <img src="https://upload.wikimedia.org/wikipedia/commons/7/75/Turbofan_operation.svg" width="570" alt="Cross-section of a high-bypass turbofan showing airflow through the fan, compressor, combustion chamber and turbines">
+</p>
+
+<p align="center"><em>High-bypass turbofan schematic for conceptual reference.</em><br>
+<a href="https://commons.wikimedia.org/wiki/File:Turbofan_operation.svg">Turbofan operation</a> by K. Aainsqatsi via Wikimedia Commons · <a href="https://creativecommons.org/licenses/by/2.5/">CC BY 2.5</a> · Unmodified</p>
+
+Changes in temperature, pressure and shaft speed can reflect both degradation and operating conditions. AeroPredict compares sensor histories across engines and tests whether accounting for the operating environment helps separate these effects.
+
+## Prediction example
+
+FD001 validation engine **007** reached its simulated failure threshold at cycle **259**. At cycle 240, the LSTM saw readings from cycles 211–240 and predicted **22.05 cycles** remaining. The recorded trajectory gives **19 cycles**, an overestimate of **3.05 cycles**.
+
+```mermaid
+xychart-beta
+    title "Engine 007 | Recorded target and LSTM prediction"
+    x-axis "Observed cycle" [30, 60, 90, 120, 150, 180, 210, 240]
+    y-axis "Remaining cycles" 0 --> 140
+    bar [125, 125, 125, 125, 109, 79, 49, 19]
+    line [122.36, 122.68, 114.02, 111.61, 83.46, 62.81, 62.52, 22.05]
+```
+
+**Bars** show the capped reference. **The line** shows LSTM predictions sampled every 30 cycles. The model underestimated remaining life at cycle 150 and overestimated it at cycle 210.
+
+<details>
+<summary>View the observations behind the chart</summary>
+
+| Observed cycle | Full RUL | Capped RUL | LSTM estimate |
+|---:|---:|---:|---:|
+| 30 | 229 | 125 | 122.36 |
+| 60 | 199 | 125 | 122.68 |
+| 90 | 169 | 125 | 114.02 |
+| 120 | 139 | 125 | 111.61 |
+| 150 | 109 | 109 | 83.46 |
+| 180 | 79 | 79 | 62.81 |
+| 210 | 49 | 49 | 62.52 |
+| 240 | 19 | 19 | 22.05 |
+
+</details>
+
+## Architecture
+
+### From telemetry to validation
+
+```mermaid
+flowchart TD
+    A["NASA C-MAPSS development trajectories"] --> B["Check file hashes, 26 columns and cycle order"]
+    B --> C{"Split by engine ID"}
+    C --> D["Training engines"]
+    C --> E["Validation engines"]
+    C --> F["Calibration engines held in reserve"]
+    D --> G["Fit sensor scaling on training rows"]
+    G --> H["Transform training and validation histories"]
+    E --> H
+    H --> I["Build masked 30-cycle windows within each engine"]
+    I --> J["70 statistical features"]
+    I --> K["30 × 14 sensor sequence"]
+    J --> L["XGBoost"]
+    K --> M["LSTM or GRU variants"]
+    L --> N["Compare validation errors"]
+    M --> N
+    classDef input fill:#153455,color:#fff,stroke:#153455
+    classDef result fill:#086B63,color:#fff,stroke:#086B63
+    class A input
+    class N result
+```
+
+Each row contains an engine ID, a cycle index, three operating settings and 21 sensor readings. The model inputs use 14 channels selected for the baseline comparison.
+
+| Signal group | Sensor IDs |
+|---|---|
+| Temperature | S2, S3, S4 |
+| Pressure | S7, S11 |
+| Shaft speed | S8, S9, S13, S14 |
+| Fuel flow, bypass and bleed | S12, S15, S17, S20, S21 |
+
+The full target equals the final recorded failure cycle minus the current cycle. Training uses the smaller of that value and 125. The failure cycle is available only for labeling and evaluation. A validity mask excludes padding when fewer than 30 observations are available.
+
+### Operating-condition-aware CNN-GRU
+
+```mermaid
+flowchart LR
+    A["Sensor history"] --> B["Causal 1D CNN"]
+    B --> C["48-unit GRU"]
+    C --> D["Masked temporal attention"]
+    E["3 current settings"] --> F["8-unit context encoder"]
+    D --> G["Concatenate"]
+    F --> G
+    G --> H["Dense layer + Softplus"]
+    H --> I["RUL in cycles"]
+    classDef output fill:#086B63,color:#fff,stroke:#086B63
+    class I output
+```
+
+The convolution detects patterns across three successive cycles. The GRU tracks how those patterns evolve. Attention combines valid time steps, and the context encoder adds the current operating settings. Only the FD002 experiment uses the context branch.
+
+## Results
+
+### FD001 · One operating condition
+
+The comparison covers **3,160 validation windows from 15 engines**. All five models learned the same capped target. The final column scores those same predictions against full remaining life.
+
+| Model | Capped RMSE ↓ | Capped MAE ↓ | Signed bias | PHM sum ↓ | Full RUL RMSE ↓ |
+|---|---:|---:|---:|---:|---:|
+| XGBoost | 12.70 | 9.34 | −0.17 | **8,703.97** | 45.95 |
+| LSTM | **12.54** | **8.29** | +0.19 | 9,133.70 | **45.22** |
+| GRU | 17.10 | 13.04 | −0.22 | 25,892.67 | 49.33 |
+| CNN-GRU | 16.63 | 13.31 | +0.42 | 19,966.49 | 49.95 |
+| CNN-GRU + attention | 18.10 | 13.60 | −2.20 | 27,408.82 | 50.31 |
+
+The LSTM led on average error. XGBoost had the lowest asymmetric penalty. Convolution improved GRU RMSE by 0.47 cycles, while adding attention increased it. The gap between capped and full RUL errors shows how much the target definition matters early in an engine's life.
+
+### FD002 · Six operating conditions
+
+The experiment kept the CNN-GRU, attention mechanism, context encoder and engine assignments fixed. It changed how each sensor reading was standardized.
+
+| Scaling method | RMSE ↓ | MAE ↓ | Signed bias |
+|---|---:|---:|---:|
+| One mean and standard deviation per sensor | 41.66 | 36.99 | −0.52 |
+| Separate statistics for each operating condition | **17.63** | **12.66** | −1.93 |
+
+The global model predicted only about 85–90 cycles across **8,166 validation windows**. That narrow range makes it a weak baseline. The observed 57.7% reduction in RMSE warrants repeated runs and a stronger global baseline before drawing a general conclusion.
+
+<details>
+<summary>How to interpret the metrics</summary>
+
+- **RMSE** gives larger errors more weight. **MAE** reports the average absolute error. Both use operating cycles.
+- **Signed bias** is mean predicted RUL minus observed RUL. Positive values indicate overestimation.
+- **PHM** penalizes overestimation more heavily. For error *d*, the penalty is `exp(-d/13) - 1` for negative errors and `exp(d/10) - 1` otherwise. The table sums penalties across validation windows.
+- Each cycle contributes equally, giving longer histories more weight. These sums cannot be compared directly with official one-prediction-per-engine scores.
+
+</details>
+
+## Reproducibility
+
+| Dataset | Training engines | Validation engines | Reserved for calibration | Validation windows |
+|---|---:|---:|---:|---:|
+| FD001 | 70 | 15 | 15 | 3,160 |
+| FD002 | 182 | 39 | 39 | 8,166 |
+
+- **Environment** — Python 3.11, NumPy 2.2.6, PyTorch 2.7.1, XGBoost 3.0.2 and Matplotlib 3.10.3.
+- **Data separation** — Seed 42 determines the engine split before window generation. All scaling statistics and the six FD002 K-means centers come from training engines.
+- **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
+- **Training** — Neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
+- **Selection** — The lowest capped validation RMSE selects each checkpoint. The same validation engines supply the reported results. Official test endpoints remain reserved.
+- **Verification** — Nine automated tests cover input validation, engine separation, scaling, window labels, causal features, padding, metrics and operating-condition clustering.
+
+<details>
+<summary>Implementation guide for the full project workspace</summary>
+
+The following commands document the local implementation. They require the source files and dependencies, which are outside this README-only release.
+
+| Entry point | Purpose |
+|---|---|
+| `prepare_data.py` | Verify FD001 files, generate windows and create the data audit |
+| `train_models.py` | Train XGBoost and LSTM |
+| `train_temporal.py` | Train GRU and both CNN-GRU variants |
+| `evaluate_models.py` | Reload saved FD001 models and export predictions, charts and metrics |
+| `study_conditions.py` | Run the separate FD002 scaling experiment |
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe prepare_data.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe train_models.py
+.\.venv\Scripts\python.exe train_temporal.py
+.\.venv\Scripts\python.exe evaluate_models.py
+.\.venv\Scripts\python.exe study_conditions.py
+```
+
+The implementation keeps configuration in `configs/`, processing and model code in `src/`, and validation checks in `tests/`. The pipeline writes arrays and split assignments to `data/` and saves checkpoints and reports under `artifacts/`.
+
+</details>
+
+## Roadmap
+
+- [x] Validate simulated engine trajectories and build engine-independent splits.
+- [x] Compare five models on FD001 and study condition-specific scaling on FD002.
+- [ ] Repeat experiments across seeds and extend evaluation to FD003 and FD004.
+- [ ] Calibrate prediction intervals on reserved engines and measure coverage under sensor outages.
+- [ ] Evaluate sensor attribution with Integrated Gradients and temporal occlusion.
+- [ ] Build a FastAPI inference service and React dashboard for recorded fleet replay.
+- [ ] Report independent endpoint metrics and per-engine trajectory errors.
+
+## Data and attribution
+
+The benchmark comes from Saxena and Goebel's [NASA C-MAPSS Jet Engine Simulated Data](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data). The experiments used files from a [public C-MAPSS mirror](https://github.com/hankroark/Turbofan-Engine-Degradation/tree/master/CMAPSSData). Recorded SHA-256 hashes identify the downloaded snapshot. Equivalence to the NASA archive has not been independently verified.
+
+**Research scope** — All results concern simulated engines. A cycle has no fixed conversion to flight hours or days. These estimates cannot determine airworthiness or guide operational maintenance.
+
+Maintained by [Harshavardhan Patil](https://github.com/harshavardhanPatil09) · [Questions and feedback](https://github.com/harshavardhanPatil09/AeroPredict-AI/issues) · [Back to top](#aeropredict-ai)
