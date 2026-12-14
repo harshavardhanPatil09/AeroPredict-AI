@@ -17,7 +17,7 @@
 
 How many operating cycles does an engine have left? AeroPredict AI uses the latest 30 cycles of sensor measurements to estimate **remaining useful life (RUL)**. The project investigates how well models generalize to unseen engines and how changes in operating conditions affect their predictions.
 
-On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against a 125-cycle capped target. On FD002, scaling sensors separately for six operating conditions reduced validation RMSE from **41.66 to 17.63 cycles** in a preliminary experiment.
+On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against a 125-cycle capped target. On FD002, a single global transformation using ZCA whitening achieved **19.38 cycles RMSE**. Scaling sensors separately for six operating conditions performed best at **17.63 cycles RMSE**.
 
 > [!NOTE]
 > This repository currently publishes the research overview and validation findings. Source code, trained weights, datasets and generated reports remain outside this release.
@@ -141,9 +141,12 @@ The experiment kept the CNN-GRU, attention mechanism, context encoder and engine
 | Scaling method | RMSE ↓ | MAE ↓ | Signed bias |
 |---|---:|---:|---:|
 | One mean and standard deviation per sensor | 41.66 | 36.99 | −0.52 |
+| Global standardization + ZCA whitening | 19.38 | 15.03 | −2.83 |
 | Separate statistics for each operating condition | **17.63** | **12.66** | −1.93 |
 
-The global model predicted only about 85–90 cycles across **8,166 validation windows**. That narrow range makes it a weak baseline. The observed 57.7% reduction in RMSE warrants repeated runs and a stronger global baseline before drawing a general conclusion.
+The original global model predicted only **85.03–90.01 cycles** across 8,166 validation windows. ZCA whitening uses the training sensors’ covariance to reduce correlations after standardization. The new model predicted **4.37–121.23 cycles** and reduced RMSE by **53.5%** compared with the original global model. Error fell on all 39 validation engines.
+
+Condition-specific scaling reduced RMSE by another 1.75 cycles compared with whitening. These results come from one seed and the same validation split used to select checkpoints. Independent testing and repeated runs are still pending.
 
 <details>
 <summary>How to interpret the metrics</summary>
@@ -167,7 +170,30 @@ The global model predicted only about 85–90 cycles across **8,166 validation w
 - **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
 - **Training** — Neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
 - **Selection** — The lowest capped validation RMSE selects each checkpoint. The same validation engines supply the reported results. Official test endpoints remain reserved.
-- **Verification** — Nine automated tests cover input validation, engine separation, scaling, window labels, causal features, padding, metrics and operating-condition clustering.
+- **Verification** — Ten automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics and operating-condition clustering.
+
+## Local workspace
+
+| Folder | Contents |
+|---|---|
+| `configs/` | Sensor selection, target cap, window length, seed and dataset checksums |
+| `data/` | Original files, engine assignments and processed windows |
+| `src/` | Data loading, preprocessing, models and reporting |
+| `tests/` | Automated checks for data preparation and model behavior |
+| `artifacts/models/` | Five FD001 checkpoints and training histories |
+| `artifacts/operating_conditions/` | Three FD002 checkpoints, scalers, histories, predictions and comparison |
+| `artifacts/` | FD001 audit, plots, scaler, predictions and validation report |
+
+### Check existing models without retraining
+
+Run these commands in PowerShell from the full project folder with the local environment and saved outputs available. The `-B` flag prevents Python from writing bytecode caches.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -B verify_models.py
+```
+
+The verifier reloads three FD001 temporal models and all three FD002 models, including the original global baseline. It compares their predictions with the saved CSV files and checks the best validation scores. To evaluate all five FD001 models, including XGBoost and LSTM, run `.\.venv\Scripts\python.exe -B evaluate_models.py`. This refreshes the FD001 reports.
 
 <details>
 <summary>Implementation guide for the full project workspace</summary>
@@ -180,7 +206,8 @@ The following commands document the local implementation. They require the sourc
 | `train_models.py` | Train XGBoost and LSTM |
 | `train_temporal.py` | Train GRU and both CNN-GRU variants |
 | `evaluate_models.py` | Reload saved FD001 models and export predictions, charts and metrics |
-| `study_conditions.py` | Run the separate FD002 scaling experiment |
+| `study_conditions.py` | Train all three FD002 scaling variants |
+| `verify_models.py` | Replay six temporal checkpoints and verify saved predictions |
 
 ```powershell
 python -m venv .venv
@@ -191,16 +218,17 @@ python -m venv .venv
 .\.venv\Scripts\python.exe train_temporal.py
 .\.venv\Scripts\python.exe evaluate_models.py
 .\.venv\Scripts\python.exe study_conditions.py
+.\.venv\Scripts\python.exe verify_models.py
 ```
 
-The implementation keeps configuration in `configs/`, processing and model code in `src/`, and validation checks in `tests/`. The pipeline writes arrays and split assignments to `data/` and saves checkpoints and reports under `artifacts/`.
+Training again replaces the corresponding saved checkpoints and reports.
 
 </details>
 
 ## Roadmap
 
 - [x] Validate simulated engine trajectories and build engine-independent splits.
-- [x] Compare five models on FD001 and study condition-specific scaling on FD002.
+- [x] Compare five models on FD001 and three scaling methods on FD002.
 - [ ] Repeat experiments across seeds and extend evaluation to FD003 and FD004.
 - [ ] Calibrate prediction intervals on reserved engines and measure coverage under sensor outages.
 - [ ] Evaluate sensor attribution with Integrated Gradients and temporal occlusion.
