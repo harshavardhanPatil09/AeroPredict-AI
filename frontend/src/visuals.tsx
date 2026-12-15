@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import Plotly from "plotly.js-basic-dist-min";
 
-export function Trend({ history }: { history: number[][] }) {
+export function Trend({ history }: { history: (number | null)[][] }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -15,6 +15,7 @@ export function Trend({ history }: { history: number[][] }) {
     };
   }, []);
   useEffect(() => {
+    const interval = history[0][0] !== null;
     const x = history.map((_, i) => i + 1);
     const trace = (
       col: number,
@@ -36,21 +37,24 @@ export function Trend({ history }: { history: number[][] }) {
       tickfont: {
         color: "#6b7487",
         size: 11,
-        family:
-          "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        family: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       },
       gridcolor: "rgba(17, 24, 39, 0.06)",
     };
     Plotly.react(
       ref.current,
       [
-        trace(0, "Lower", "rgba(37, 99, 235, 0.32)", 0.8),
-        {
-          ...trace(2, "Upper", "rgba(37, 99, 235, 0.32)", 0.8),
-          fill: "tonexty",
-          fillcolor: "rgba(37, 99, 235, 0.10)",
-        },
-        trace(1, "Median", "#2563eb", 2.2),
+        ...(interval
+          ? [
+              trace(0, "Lower", "rgba(37, 99, 235, 0.32)", 0.8),
+              {
+                ...trace(2, "Upper", "rgba(37, 99, 235, 0.32)", 0.8),
+                fill: "tonexty",
+                fillcolor: "rgba(37, 99, 235, 0.10)",
+              },
+            ]
+          : []),
+        trace(1, interval ? "Median" : "Estimate", "#2563eb", 2.2),
         {
           x: [history.length],
           y: [history.at(-1)![1]],
@@ -101,7 +105,11 @@ export function Trend({ history }: { history: number[][] }) {
             standoff: 8,
           },
         },
-        yaxis: { ...axis, range: [0, 132], dtick: 25 },
+        yaxis: {
+          ...axis,
+          range: [0, Math.max(132, ...history.map((v) => (v[1] ?? 0) * 1.08))],
+          nticks: 7,
+        },
       },
       { displayModeBar: false, responsive: true },
     );
@@ -149,13 +157,10 @@ export function Turbine({
   const velocityRef = useRef(26);
 
   // Target angular velocity (deg/sec) driven by playback state & standardized S8 fan speed
-  const s8Factor = fanSpeed !== null ? Math.max(0.75, Math.min(1.45, 1 + fanSpeed * 0.14)) : 1;
+  const s8Factor =
+    fanSpeed !== null ? Math.max(0.75, Math.min(1.45, 1 + fanSpeed * 0.14)) : 1;
   const targetVelocity =
-    fault === 8
-      ? 14
-      : playing
-        ? 145 * speed * s8Factor
-        : 28 * s8Factor;
+    fault === 8 ? 14 : playing ? 145 * speed * s8Factor : 28 * s8Factor;
 
   const targetRef = useRef(targetVelocity);
   targetRef.current = targetVelocity;
@@ -167,15 +172,23 @@ export function Turbine({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       // Smooth spool-up / spool-down inertia
-      velocityRef.current += (targetRef.current - velocityRef.current) * Math.min(1, dt * 4.5);
+      velocityRef.current +=
+        (targetRef.current - velocityRef.current) * Math.min(1, dt * 4.5);
       angleRef.current = (angleRef.current + velocityRef.current * dt) % 360;
-      flowOffsetRef.current = (flowOffsetRef.current - velocityRef.current * 0.28 * dt) % 36;
+      flowOffsetRef.current =
+        (flowOffsetRef.current - velocityRef.current * 0.28 * dt) % 36;
 
       if (rotorRef.current) {
-        rotorRef.current.setAttribute("transform", `rotate(${angleRef.current.toFixed(2)})`);
+        rotorRef.current.setAttribute(
+          "transform",
+          `rotate(${angleRef.current.toFixed(2)})`,
+        );
       }
       if (flowRef.current) {
-        flowRef.current.setAttribute("stroke-dashoffset", flowOffsetRef.current.toFixed(2));
+        flowRef.current.setAttribute(
+          "stroke-dashoffset",
+          flowOffsetRef.current.toFixed(2),
+        );
       }
       raf = requestAnimationFrame(tick);
     };
@@ -242,9 +255,17 @@ export function Turbine({
         <path d="M 358 138 L 444 134" />
       </g>
 
-      <g transform="rotate(-7 220 115)" stroke="rgba(226,232,240,0.45)" strokeWidth=".75">
+      <g
+        transform="rotate(-7 220 115)"
+        stroke="rgba(226,232,240,0.45)"
+        strokeWidth=".75"
+      >
         {/* Exhaust plume */}
-        <path d="M352 90 L440 82 L440 148 L352 140 Z" fill="url(#exhaust)" stroke="none" />
+        <path
+          d="M352 90 L440 82 L440 148 L352 140 Z"
+          fill="url(#exhaust)"
+          stroke="none"
+        />
 
         {/* Tailcone & exhaust nozzle */}
         <path fill="url(#casing)" d="M260 83L418 110V124L260 153Z" />
@@ -275,7 +296,9 @@ export function Turbine({
         <path
           d="M116 19Q182 13 277 42Q320 103 282 189Q207 207 116 211Z"
           fill="url(#casing)"
-          stroke={station === "hpc" || station === "lpc" ? "#e5484d" : undefined}
+          stroke={
+            station === "hpc" || station === "lpc" ? "#e5484d" : undefined
+          }
           strokeWidth={station === "hpc" || station === "lpc" ? 1.6 : undefined}
         />
         {Array.from({ length: 12 }, (_, i) => (
@@ -328,16 +351,102 @@ export function Turbine({
         fontSize="9.5"
         fill="rgba(226,232,240,0.62)"
       >
-        <text x="108" y="218" textAnchor="middle" fill={station === "fan" ? "#f87171" : undefined}>
+        <text
+          x="108"
+          y="218"
+          textAnchor="middle"
+          fill={station === "fan" ? "#f87171" : undefined}
+        >
           N1 FAN
         </text>
-        <text x="232" y="214" textAnchor="middle" fill={station === "hpc" || station === "lpc" ? "#f87171" : undefined}>
+        <text
+          x="232"
+          y="214"
+          textAnchor="middle"
+          fill={station === "hpc" || station === "lpc" ? "#f87171" : undefined}
+        >
           HPC
         </text>
-        <text x="336" y="198" textAnchor="middle" fill={station === "lpt" || station === "core" ? "#f87171" : undefined}>
+        <text
+          x="336"
+          y="198"
+          textAnchor="middle"
+          fill={station === "lpt" || station === "core" ? "#f87171" : undefined}
+        >
           HPT / LPT
         </text>
       </g>
     </svg>
+  );
+}
+
+export function Signal({
+  values,
+  name,
+}: {
+  values: (number | null)[];
+  name: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const resize = new ResizeObserver(() => {
+      if (el.clientWidth) Plotly.Plots.resize(el);
+    });
+    resize.observe(el);
+    return () => {
+      resize.disconnect();
+      Plotly.purge(el);
+    };
+  }, []);
+  useEffect(() => {
+    const present = values.some((v) => v !== null);
+    Plotly.react(
+      ref.current,
+      [
+        {
+          x: values.map((_, i) => i + 1),
+          y: values,
+          mode: "lines+markers",
+          line: { color: "#2563eb", width: 1.6 },
+          marker: { size: 3 },
+          connectgaps: false,
+          hovertemplate: name + " · cycle %{x}<br>%{y:.2f} SD<extra></extra>",
+        },
+      ],
+      {
+        autosize: true,
+        margin: { l: 42, t: 12, b: 40, r: 16 },
+        showlegend: false,
+        annotations: present
+          ? []
+          : [
+              {
+                text: "No readings available",
+                showarrow: false,
+                xref: "paper",
+                yref: "paper",
+                x: 0.5,
+                y: 0.5,
+              },
+            ],
+        xaxis: {
+          range: [0, Math.max(10, values.length + 1)],
+          title: { text: "Observed cycle", standoff: 7 },
+          showgrid: false,
+        },
+        yaxis: { gridcolor: "#edf1fa", zerolinecolor: "#c9d3e6" },
+        font: { family: "Inter Variable", size: 11, color: "#657387" },
+      },
+      { displayModeBar: false, responsive: true },
+    );
+  }, [values, name]);
+  return (
+    <div
+      ref={ref}
+      className="trend"
+      role="img"
+      aria-label={name + " standardized sensor history"}
+    />
   );
 }

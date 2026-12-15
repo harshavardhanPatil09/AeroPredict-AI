@@ -20,7 +20,7 @@ How many operating cycles does an engine have left? AeroPredict AI uses the late
 On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against a 125-cycle capped target. On FD002, a single global transformation using ZCA whitening achieved **19.38 cycles RMSE**. Scaling sensors separately for six operating conditions performed best at **17.63 cycles RMSE**.
 
 > [!NOTE]
-> The workspace includes code and saved model outputs. Raw files and processed training arrays are excluded from Git. Run `prepare_data.py` before running the checks.
+> The workspace includes code and saved model outputs. Raw files and processed training arrays are excluded from Git. Follow the dashboard setup below to prepare all four datasets before running the checks.
 
 <p align="center">
   <img src="https://upload.wikimedia.org/wikipedia/commons/7/75/Turbofan_operation.svg" width="570" alt="Cross-section of a high-bypass turbofan showing airflow through the fan, compressor, combustion chamber and turbines">
@@ -33,7 +33,7 @@ Changes in temperature, pressure and shaft speed can reflect both degradation an
 
 ## Fleet dashboard
 
-Open [AeroPredict](http://127.0.0.1:8000) after starting the local server. FastAPI serves the built React app and [interactive API documentation](http://127.0.0.1:8000/docs) on the same port. The dashboard uses 15 FD001 validation histories, the saved quantile CNN-GRU and its calibration settings. FD002 remains a separate experiment.
+Open [AeroPredict](http://127.0.0.1:8000) after starting the local server. FastAPI serves the built React app and [interactive API documentation](http://127.0.0.1:8000/docs) on the same port. The dashboard opens on 15 FD001 validation engines with the calibrated CNN-GRU. Select FD001 through FD004 to replay the saved capped or full-life hybrid models. Only the calibrated FD001 model displays a prediction interval.
 
 ### Start on Windows
 
@@ -52,6 +52,7 @@ Use Python 3.11 and Node.js 24 with npm. Data preparation requires internet acce
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -B prepare_data.py
+.\.venv\Scripts\python.exe -B -c "from src.experiment_data import development_files; development_files()"
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run build
 ```
@@ -63,11 +64,12 @@ Rebuild after frontend changes. For development, run `npm.cmd --prefix frontend 
 ### Demo walkthrough
 
 1. Open ENG-007 at cycle 240. The median is 26.14 cycles with a nominal 90% interval of 14.61–38.05.
-2. Select **S4 offline** under Sensors. The median changes to 31.29 cycles. A fault removes one sensor for the entire selected trajectory. Return to **None** for the original history.
+2. Select **S4 offline** under Sensors. The median changes to 31.29 cycles. This removes S4 for the entire trajectory. Select S4 under **Chart signal** to inspect availability. Other simulations include 10% or 30% random gaps, recurring ten-cycle blackouts and added noise. Return to **None** for the original history.
 3. Select **AI explanation** to inspect signed Integrated Gradients contributions in cycles. The missing sensor is held unavailable in the reference. Attribution measures model influence, not a cause of failure.
 4. Play, pause, step or seek through the recording. The API caches predictions for independent windows. WebSocket replay reveals one cycle at a time. Engine rows start at illustrative positions in each recording and reset when switching engines.
-5. **Save snapshot** stores a local SQLite record in `artifacts/replays.sqlite3`. **Reports** reopens a saved position with the currently loaded model. **Export CSV** downloads the selected prediction history through the displayed cycle.
-6. **Model comparison** shows clean FD001 validation errors. Fault selection only changes the fleet view. The review bands are illustrative UI settings, with priority at 30 cycles or below and watch through 60. They have no operational aviation meaning.
+5. **Save snapshot** stores a local SQLite record in `artifacts/replays.sqlite3`. **Reports** reopens a saved position with its saved dataset, model selection and fault. Research downloads include experiment results, robustness checks and ablations. **Export CSV** downloads the selected prediction history through the displayed cycle.
+6. **Model comparison** compares clean validation errors for the selected dataset and target. Fault selection only changes the fleet view. The review bands are illustrative UI settings, with priority at 30 cycles or below and watch through 60. They have no operational aviation meaning.
+7. Open **Review queue** and change capacity to see which simulated engines have the shortest estimated remaining lives at their displayed cycles.
 
 The server is for local research use on loopback. It has no login or public deployment configuration. Restart it after updating model checkpoints.
 
@@ -330,7 +332,7 @@ Training again replaces the corresponding saved checkpoints and reports.
 
 These runs use only development engines. FD001 and FD002 retain their original engine assignments. FD003 uses 70 training, 15 validation and 15 reserved engines. FD004 uses 174, 37 and 38. Neither reserved calibration engines nor official endpoints participate in fitting or checkpoint selection. FD003 and FD004 test performance remains unknown.
 
-The experimental hybrid uses parallel causal convolutions, a GRU, layer normalization, temporal attention and a residual from the observed sensor mean. FD002 and FD004 also receive current operating settings. A point regression head shares the representation with three ordered quantiles. The objective combines scaled squared error and pinball loss. AdamW uses cosine learning-rate decay and gradient clipping. The auxiliary intervals have no conformal calibration. The live dashboard continues to use the previously calibrated FD001 model.
+The experimental hybrid uses parallel causal convolutions, a GRU, layer normalization, temporal attention and a residual from the observed sensor mean. FD002 and FD004 also receive current operating settings. A point regression head shares the representation with three ordered quantiles. The objective combines scaled squared error and pinball loss. AdamW uses cosine learning-rate decay and gradient clipping. The auxiliary intervals have no conformal calibration. The dashboard displays only point estimates for these hybrids.
 
 Optuna searched eight FD001 configurations using capped training labels and full validation RMSE. The selected 50-cycle configuration was retrained on each dataset with three seeds. A separate controlled experiment pairs capped and uncapped training using the same 30-cycle reference architecture. Validation histories overlap and checkpoint selection uses validation RMSE, so the reported changes are exploratory.
 

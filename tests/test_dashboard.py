@@ -38,3 +38,38 @@ class DashboardTests(unittest.TestCase):
         csv = self.client.get("/api/export?unit=7&cycle=20").text
         self.assertEqual(len(csv.splitlines()),21)
         self.assertAlmostEqual(self.client.get("/api/models/metrics").json()["LSTM"]["MAE"],8.29,places=2)
+
+    def test_experiment_fleets(self):
+        import csv
+        import numpy as np
+        from backend import inference as ai
+        for study, kind in [("seeds", "selected"), ("targets", "full")]:
+            with (ai.EXPERIMENTS / f"{study}.csv").open() as f:
+                records = [r for r in csv.DictReader(f) if r["run"] == kind and r["seed"] == "42"]
+            self.assertEqual(len(records), 4)
+            for row in records:
+                dataset = row["subset"]
+                model = ai.replay(dataset, kind)
+                errors = []
+                for unit, (x, _) in model.data.items():
+                    forecast = model.trajectory(unit)
+                    self.assertIsNone(forecast[0][0])
+                    errors.extend(p[1] - (len(x) - i - 1) for i,p in enumerate(forecast))
+                self.assertAlmostEqual(np.sqrt(np.mean(np.square(errors))), float(row["rmse"]), places=3)
+
+    def test_fault_history_and_reports(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app,"DB",Path(tmp)/"test.sqlite3"):
+            query = "dataset=FD004&variant=full"
+            fleet = self.client.get("/api/engines?"+query).json()
+            self.assertEqual(len(fleet["engines"]), 37)
+            unit = fleet["engines"][0]["unit"]
+            query += f"&cycle=50&fault=-3"
+            result = self.client.get(f"/api/engines/{unit}?"+query).json()
+            self.assertEqual(len(result["readings"]),50)
+            self.assertEqual(result["readings"][-1], [None]*14)
+            self.client.post(f"/api/reports?unit={unit}&"+query)
+            self.assertEqual(self.client.get("/api/reports").json()[0]["variant"], "full")
+            self.assertIn("FD004",self.client.get(f"/api/export?unit={unit}&"+query).text)
+        self.assertEqual(self.client.get("/api/engines?dataset=FD002&variant=quantile").status_code,422)
+        self.assertEqual(self.client.get("/api/research/unknown").status_code,404)
+        self.assertIn("attachment",self.client.get("/api/research/seeds").headers["content-disposition"])

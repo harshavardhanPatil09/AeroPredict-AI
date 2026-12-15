@@ -19,26 +19,34 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
-import { Trend, Turbine } from "./visuals";
+import { Trend, Turbine, Signal } from "./visuals";
 
 type Unit = { unit: number; length: number; cycle: number; median: number };
 type Fleet = {
   engines: Unit[];
   version: string;
   sensors: number[];
-  cap: number;
+  cap: number | null;
+  window: number;
+  windows: number;
 };
 type Frame = {
   unit: number;
   cycle: number;
-  low: number;
-  high: number;
+  low: number | null;
+  high: number | null;
+  dataset: string;
+  variant?: string;
   median: number;
   readings: (number | null)[];
   settings: number[];
   fault: number;
 };
-type Snapshot = { current: Frame; history: number[][] };
+type Snapshot = {
+  current: Frame;
+  history: (number | null)[][];
+  readings: (number | null)[][];
+};
 type Report = Frame & { id: number; created: string; version: string };
 type Scores = Record<
   string,
@@ -73,11 +81,37 @@ async function api<T>(url: string, method = "GET"): Promise<T> {
   return r.json();
 }
 
+const models: Record<string, string> = {
+  quantile: "Calibrated CNN-GRU",
+  selected: "Hybrid · capped",
+  full: "Hybrid · full",
+};
+const faults: Record<number, string> = {
+  0: "None",
+  "-1": "10% random loss",
+  "-2": "30% random loss",
+  "-3": "10-cycle blackout",
+  "-4": "Noise · 0.2 SD",
+};
+const faultName = (n: number) => faults[n] ?? "S" + n + " offline";
+type Scope = {
+  page?: number;
+  target?: string;
+  dataset: string;
+  variant: string;
+  start?: { unit: number; cycle: number; fault: number };
+};
 const pages = ["Fleet monitor", "Model comparison", "Reports"];
 
 function LogoMark() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
       <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.4" />
       <circle cx="8" cy="8" r="1.75" fill="currentColor" />
       <path
@@ -91,10 +125,38 @@ function LogoMark() {
 }
 
 function App() {
+  const [scope, setScope] = useState<Scope>({
+    dataset: "FD001",
+    variant: "quantile",
+  });
+  return (
+    <Dashboard key={JSON.stringify(scope)} scope={scope} change={setScope} />
+  );
+}
+
+function Dashboard({
+  scope,
+  change,
+}: {
+  scope: Scope;
+  change: (s: Scope) => void;
+}) {
+  const { dataset, variant } = scope;
+  const query = "dataset=" + dataset + "&variant=" + variant;
+  const [sensor, setSensor] = useState(0);
+  const [target, setTarget] = useState(
+    scope.target ?? (variant === "full" ? "full" : "capped"),
+  );
+  const [capacity, setCapacity] = useState(3);
+  const [ordering, setOrdering] = useState("id");
+  const [queue, setQueue] = useState(false);
+  const calibrated = variant === "quantile";
   const [fleet, setFleet] = useState<Fleet>();
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(scope.page ?? 0);
   const [snap, setSnap] = useState<Snapshot>();
-  const [selection, select] = useState({ unit: 7, cycle: 240, fault: 0 });
+  const [selection, select] = useState(
+    scope.start ?? { unit: 0, cycle: 1, fault: 0 },
+  );
   const [playing, play] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState("");
@@ -115,18 +177,34 @@ function App() {
   const unit = fleet?.engines.find((e) => e.unit === selection.unit);
   const key = f ? f.unit + "-" + f.cycle + "-" + f.fault : "";
   const params = f
-    ? "unit=" + f.unit + "&cycle=" + f.cycle + "&fault=" + f.fault
+    ? query + "&unit=" + f.unit + "&cycle=" + f.cycle + "&fault=" + f.fault
     : "";
 
   useEffect(() => {
-    api<Fleet>("engines").then(setFleet).catch(fail);
+    let active = true;
+    api<Fleet>("engines?" + query)
+      .then((data) => {
+        if (!active) return;
+        setFleet(data);
+        const first = data.engines[0];
+        select(
+          scope.start ?? { unit: first.unit, cycle: first.cycle, fault: 0 },
+        );
+      })
+      .catch(() => {
+        if (active) fail();
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
     let active = true;
+    if (!selection.unit) return;
     setPending(true);
     api<Snapshot>(
-      `engines/${selection.unit}?cycle=${selection.cycle}&fault=${selection.fault}`,
+      `engines/${selection.unit}?${query}&cycle=${selection.cycle}&fault=${selection.fault}`,
     )
       .then((data) => {
         if (active) {
@@ -169,6 +247,7 @@ function App() {
         (prev) =>
           prev && {
             current: frame,
+            readings: [...prev.readings, frame.readings],
             history: [...prev.history, [frame.low, frame.median, frame.high]],
           },
       );
@@ -201,16 +280,30 @@ function App() {
   }, [key, tab, playing, page]);
 
   useEffect(() => {
-    if (page === 1) api<Scores>("models/metrics").then(setScores).catch(fail);
+    let active = true;
+    if (page === 1) {
+      setScores(undefined);
+      api<Scores>("models/metrics?dataset=" + dataset + "&target=" + target)
+        .then((d) => {
+          if (active) setScores(d);
+        })
+        .catch(() => {
+          if (active) fail();
+        });
+    }
     if (page === 2) api<Report[]>("reports").then(setReports).catch(fail);
-  }, [page]);
+    return () => {
+      active = false;
+    };
+  }, [page, target]);
 
   const engines =
     fleet?.engines.map((e) =>
       e.unit === f?.unit ? { ...e, cycle: f.cycle, median: f.median } : e,
     ) ?? [];
 
-  const results = engines.filter((e) =>
+  const ranked = [...engines].sort((a, b) => a.median - b.median);
+  const results = (ordering === "priority" ? ranked : engines).filter((e) =>
     label(e.unit).toLowerCase().includes(search.toLowerCase()),
   );
 
@@ -233,7 +326,7 @@ function App() {
               <LogoMark />
             </span>
             AeroPredict
-            <span className="logoTag">FD001</span>
+            <span className="logoTag">{dataset}</span>
           </button>
           <nav>
             {[Activity, ChartNoAxesColumn, Layers].map((Icon, i) => (
@@ -257,7 +350,7 @@ function App() {
         <div className="heading">
           <div>
             <h1>{pages[page]}</h1>
-            <p>NASA C-MAPSS FD001 validation fleet</p>
+            <p>NASA C-MAPSS · {dataset} validation fleet</p>
           </div>
           {!page && f && (
             <div className="actions">
@@ -286,6 +379,123 @@ function App() {
           )}
         </div>
 
+        {page !== 2 && (
+          <div className="toolbar">
+            <label>
+              Dataset
+              <select
+                aria-label="Dataset"
+                value={dataset}
+                onChange={(e) =>
+                  change({
+                    page,
+                    target,
+                    dataset: e.target.value,
+                    variant:
+                      e.target.value === "FD001"
+                        ? "quantile"
+                        : variant === "quantile"
+                          ? "selected"
+                          : variant,
+                  })
+                }
+              >
+                {["FD001", "FD002", "FD003", "FD004"].map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+            {!page ? (
+              <label>
+                Model
+                <select
+                  aria-label="Prediction model"
+                  value={variant}
+                  onChange={(e) =>
+                    change({
+                      dataset,
+                      variant: e.target.value,
+                      start: f
+                        ? { unit: f.unit, cycle: f.cycle, fault: f.fault }
+                        : undefined,
+                    })
+                  }
+                >
+                  {Object.entries(models)
+                    .filter(([k]) => dataset === "FD001" || k !== "quantile")
+                    .map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                Reference
+                <select
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  <option value="capped">125-cycle cap</option>
+                  <option value="full">Full RUL</option>
+                </select>
+              </label>
+            )}
+            {fleet && (
+              <span className="summary">
+                {fleet.engines.length} engines ·{" "}
+                {fleet.windows.toLocaleString()} cycles
+              </span>
+            )}
+            {!page && fleet && (
+              <button
+                className="btn"
+                aria-expanded={queue}
+                onClick={() => setQueue(!queue)}
+              >
+                Review queue · {capacity}
+              </button>
+            )}
+          </div>
+        )}
+        {!page && queue && fleet && (
+          <section className="panel queue">
+            <div>
+              <h2>Simulated review queue</h2>
+              <p>
+                Lowest estimated life first at the displayed positions.
+                Illustrative only.
+              </p>
+            </div>
+            <label>
+              Capacity{" "}
+              <select
+                aria-label="Review capacity"
+                value={capacity}
+                onChange={(e) => setCapacity(+e.target.value)}
+              >
+                {[1, 3, 5, 10].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <div className="queueList">
+              {ranked.slice(0, capacity).map((e, i) => (
+                <button
+                  key={e.unit}
+                  onClick={() => {
+                    jump(e.unit, e.cycle, e.unit === f?.unit ? f.fault : 0);
+                    setQueue(false);
+                  }}
+                >
+                  <small>{i + 1}</small> {label(e.unit)}{" "}
+                  <strong>{fmt(e.median)} cycles</strong>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {error && (
           <div role="alert">
             <span>{error}</span>
@@ -295,7 +505,7 @@ function App() {
           </div>
         )}
 
-        {!fleet && !error && <p>Loading engine histories…</p>}
+        {!fleet && !error && <p>Loading {dataset} engine histories…</p>}
 
         {!page && fleet && (
           <div className="layout">
@@ -304,7 +514,14 @@ function App() {
                 <h2>
                   Engines <small>{engines.length}</small>
                 </h2>
-                <span>RUL (cycles)</span>
+                <select
+                  aria-label="Engine order"
+                  value={ordering}
+                  onChange={(e) => setOrdering(e.target.value)}
+                >
+                  <option value="id">Engine ID</option>
+                  <option value="priority">Lowest RUL</option>
+                </select>
               </div>
               <label className="search">
                 <Search size={16} strokeWidth={1.5} />
@@ -320,7 +537,9 @@ function App() {
                   <button
                     key={e.unit}
                     aria-pressed={selection.unit === e.unit}
-                    onClick={() => jump(e.unit, e.cycle)}
+                    onClick={() =>
+                      jump(e.unit, e.cycle, e.unit === f?.unit ? f.fault : 0)
+                    }
                   >
                     <span className={"dot " + status(e.median)} />
                     <div>
@@ -369,11 +588,17 @@ function App() {
                       </div>
                       <div className="interval">
                         <Activity size={16} strokeWidth={1.5} />
-                        90% interval{" "}
-                        <b>
-                          {f.low.toFixed(2)} – {f.high.toFixed(2)}
-                        </b>{" "}
-                        cycles
+                        {f.low !== null && f.high !== null ? (
+                          <>
+                            90% interval{" "}
+                            <b>
+                              {f.low.toFixed(2)} – {f.high.toFixed(2)}
+                            </b>{" "}
+                            cycles
+                          </>
+                        ) : (
+                          "Experimental · Point estimate only"
+                        )}
                       </div>
                       <div className="bayMeta">
                         <span>
@@ -387,10 +612,12 @@ function App() {
                           </b>
                         </span>
                         <span>
-                          N1 <b>{fanSpeed !== null ? fanSpeed.toFixed(2) : "—"}</b>
+                          S8 z{" "}
+                          <b>{fanSpeed !== null ? fanSpeed.toFixed(2) : "—"}</b>
                         </span>
                         <span>
-                          EGT <b>{coreTemp !== null ? coreTemp.toFixed(2) : "—"}</b>
+                          S4 z{" "}
+                          <b>{coreTemp !== null ? coreTemp.toFixed(2) : "—"}</b>
                         </span>
                       </div>
                     </div>
@@ -411,7 +638,11 @@ function App() {
                       onClick={() => play(!playing)}
                     >
                       {playing ? (
-                        <Pause size={16} strokeWidth={1.5} fill="currentColor" />
+                        <Pause
+                          size={16}
+                          strokeWidth={1.5}
+                          fill="currentColor"
+                        />
                       ) : (
                         <Play size={16} strokeWidth={1.5} fill="currentColor" />
                       )}
@@ -461,15 +692,49 @@ function App() {
                 <div className="detail">
                   <div className="panel chart">
                     <div className="chartHead">
-                      <h2>Remaining life trend</h2>
+                      <h2>
+                        {sensor ? "Sensor history" : "Remaining life trend"}
+                      </h2>
+                      <select
+                        aria-label="Chart signal"
+                        value={sensor}
+                        onChange={(e) => setSensor(Number(e.target.value))}
+                      >
+                        <option value={0}>RUL</option>
+                        {fleet.sensors.map((n) => (
+                          <option key={n} value={n}>
+                            S{n}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="keys">
-                      <span>Median RUL</span>
-                      <span>90% interval</span>
+                      <span>
+                        {sensor
+                          ? names[sensor]
+                          : calibrated
+                            ? "Median RUL"
+                            : "Estimated RUL"}
+                      </span>
+                      {!sensor && calibrated && <span>90% interval</span>}
                     </div>
-                    <Trend history={snap.history} />
+                    {sensor ? (
+                      <Signal
+                        values={snap.readings.map(
+                          (row) => row[fleet.sensors.indexOf(sensor)],
+                        )}
+                        name={"S" + sensor}
+                      />
+                    ) : (
+                      <Trend history={snap.history} />
+                    )}
                     <p className="chartFoot">
-                      Quantile CNN-GRU · Target capped at {fleet.cap} cycles
+                      {sensor
+                        ? "Standardized values · Gaps represent unavailable readings"
+                        : models[variant] +
+                          " · " +
+                          fleet.window +
+                          " cycles of history"}
                     </p>
                   </div>
 
@@ -496,7 +761,11 @@ function App() {
                         value={f.fault}
                         onChange={(e) => jump(f.unit, f.cycle, +e.target.value)}
                       >
-                        <option value={0}>None</option>
+                        {Object.entries(faults).map(([id, text]) => (
+                          <option key={id} value={id}>
+                            {text}
+                          </option>
+                        ))}
                         {fleet.sensors.map((s) => (
                           <option key={s} value={s}>
                             S{s} offline
@@ -507,14 +776,17 @@ function App() {
                     {tab === 0 ? (
                       <>
                         <p className="sensorSub">
-                          Standardized readings · {14 - Number(!!f.fault)}/14
+                          Standardized readings ·{" "}
+                          {f.readings.filter((v) => v !== null).length}/14
                           active
                         </p>
                         <div className="scroll">
                           {fleet.sensors.map((s, i) => {
                             const val = f.readings[i];
                             return (
-                              <div
+                              <button
+                                onClick={() => setSensor(s)}
+                                aria-pressed={sensor === s}
                                 className={
                                   val === null
                                     ? "reading readingOffline"
@@ -527,7 +799,7 @@ function App() {
                                 <strong>
                                   {val !== null ? val.toFixed(2) : "Offline"}
                                 </strong>
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -583,11 +855,14 @@ function App() {
 
                 <p className="note">
                   {f.fault
-                    ? "S" + f.fault + " is unavailable throughout this replay. "
+                    ? faultName(f.fault) + " applied to this replay. "
                     : ""}
-                  Nominal intervals apply to capped RUL. Sensor contributions
-                  describe model behavior. Review bands are illustrative:
-                  priority ≤30, watch ≤60, routine above 60 cycles.
+                  {calibrated
+                    ? "Nominal intervals apply to capped RUL."
+                    : "Experimental seed 42. Missing readings use the training mean."}{" "}
+                  Sensor contributions describe model behavior. Review bands are
+                  illustrative: priority ≤30, watch ≤60, routine above 60
+                  cycles.
                 </p>
               </section>
             ) : (
@@ -596,11 +871,15 @@ function App() {
           </div>
         )}
 
+        {page === 1 && !scores && !error && (
+          <p>Scoring clean engine histories…</p>
+        )}
         {page === 1 && scores && (
           <section className="panel tablePanel">
-            <h2>FD001 validation results</h2>
+            <h2>{dataset} validation results</h2>
             <p>
-              3,160 windows · 15 engines · 125-cycle cap · Lower error is better
+              {target === "full" ? "Full remaining life" : "125-cycle cap"} ·
+              Clean histories · Lower error is better
             </p>
             <table>
               <thead>
@@ -617,7 +896,8 @@ function App() {
                     <tr key={name}>
                       <td>
                         {name}
-                        {name === "Quantile GRU" && (
+                        {name ===
+                          (calibrated ? "Quantile GRU" : models[variant]) && (
                           <span className="modelTag">In use</span>
                         )}
                       </td>
@@ -629,15 +909,32 @@ function App() {
               </tbody>
             </table>
             <p>
-              The fleet monitor uses the quantile model for prediction
-              intervals. The other models estimate a single value. PHM sums
-              cover all validation windows.
+              Hybrid rows use seed 42. The capped model uses 50 cycles and the
+              full model uses 30. Their scores reflect both differences. PHM
+              sums cover all validation windows. Positive bias indicates
+              overestimation.
             </p>
           </section>
         )}
 
         {page === 2 && (
           <section className="panel tablePanel">
+            <h2>Research downloads</h2>
+            <div className="downloads">
+              {Object.entries({
+                experiments: "Optimization report",
+                endpoints: "Test endpoints",
+                robustness: "Sensor robustness",
+                seeds: "Seed runs · CSV",
+                ablations: "Ablations · CSV",
+                targets: "Training targets · CSV",
+              }).map(([name, title]) => (
+                <a key={name} className="btn" href={"/api/research/" + name}>
+                  <Download size={15} />
+                  {title}
+                </a>
+              ))}
+            </div>
             <h2>Saved snapshots</h2>
             <p>Stored on this computer · Times in UTC</p>
             {reports.length ? (
@@ -647,7 +944,8 @@ function App() {
                     {[
                       "Engine",
                       "Cycle",
-                      "Median",
+                      "Model",
+                      "Estimate",
                       "90% interval",
                       "Fault",
                       "Saved",
@@ -660,18 +958,37 @@ function App() {
                 <tbody>
                   {reports.map((r) => (
                     <tr key={r.id}>
-                      <td>{label(r.unit)}</td>
+                      <td>
+                        {r.dataset} / {label(r.unit)}
+                      </td>
                       <td>{r.cycle}</td>
+                      <td>{models[r.variant ?? "quantile"]}</td>
                       <td>{fmt(r.median)}</td>
                       <td>
-                        {fmt(r.low)} – {fmt(r.high)}
+                        {r.low === null || r.high === null
+                          ? "—"
+                          : fmt(r.low) + " – " + fmt(r.high)}
                       </td>
-                      <td>{r.fault ? "S" + r.fault : "None"}</td>
+                      <td>{faultName(r.fault)}</td>
                       <td>{r.created}</td>
                       <td>
                         <button
                           className="btn"
-                          onClick={() => jump(r.unit, r.cycle, r.fault)}
+                          onClick={() => {
+                            const v = r.variant ?? "quantile";
+                            if (dataset === r.dataset && variant === v)
+                              jump(r.unit, r.cycle, r.fault);
+                            else
+                              change({
+                                dataset: r.dataset,
+                                variant: v,
+                                start: {
+                                  unit: r.unit,
+                                  cycle: r.cycle,
+                                  fault: r.fault,
+                                },
+                              });
+                          }}
                         >
                           Open <ArrowUpRight size={16} strokeWidth={1.5} />
                         </button>

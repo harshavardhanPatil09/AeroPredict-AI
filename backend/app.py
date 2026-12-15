@@ -7,7 +7,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -19,45 +19,73 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 DB = Path("artifacts/replays.sqlite3")
 
 
-def validate(unit, cycle, fault):
-    if unit not in ai.indices or not 1 <= cycle <= len(ai.indices[unit]):
+def pick(dataset: str = "FD001", variant: str = "quantile"):
+    if dataset not in ai.DATASETS or variant not in ("quantile", "selected", "full"):
+        raise HTTPException(422, "Unknown dataset or model")
+    if variant == "quantile" and dataset != "FD001":
+        raise HTTPException(422, "Calibration is only available for FD001")
+    try:
+        return ai.replay(dataset, variant)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(503, "Check the development files and saved checkpoints") from exc
+
+
+def validate(model, unit, cycle, fault):
+    if unit not in model.data or not 1 <= cycle <= len(model.data[unit][0]):
         raise HTTPException(404, "Unknown engine or cycle")
-    if fault and fault not in ai.sensors:
-        raise HTTPException(422, "Unknown sensor")
+    if fault not in ai.SCENARIOS and fault not in ai.sensors:
+        raise HTTPException(422, "Unknown sensor or fault")
 
 
 @app.get("/api/engines")
-def fleet():
+def fleet(model=Depends(pick)):
     items = []
-    for unit, rows in ai.indices.items():
-        cycle = 240 if unit == 7 else round(.72 * len(rows))
-        items.append(dict(unit=unit, length=len(rows), cycle=cycle,
-                          median=ai.trajectory(unit)[cycle-1][1]))
-    return dict(engines=items, sensors=ai.sensors, version=ai.version, cap=ai.config["cap"])
+    for unit, (values, _) in model.data.items():
+        cycle = 240 if unit == 7 and model.dataset == "FD001" else round(.72 * len(values))
+        items.append(dict(unit=unit, length=len(values), cycle=cycle,
+                          median=model.trajectory(unit)[cycle-1][1]))
+    return dict(engines=items, sensors=ai.sensors, version=model.version, cap=model.cap,
+                windows=sum(e["length"] for e in items), window=model.window)
 
 
 @app.get("/api/engines/{unit}")
-def snapshot(unit: int, cycle: int, fault: int = 0):
-    validate(unit, cycle, fault)
-    return dict(current=ai.frame(unit, cycle, fault),
-                history=ai.trajectory(unit, fault)[:cycle])
+def snapshot(unit: int, cycle: int, fault: int = 0, model=Depends(pick)):
+    validate(model, unit, cycle, fault)
+    return dict(current=model.frame(unit, cycle, fault), readings=model.readings(unit, fault)[:cycle],
+                history=model.trajectory(unit, fault)[:cycle])
 
 
 @app.get("/api/engines/{unit}/explanation")
-def explanation(unit: int, cycle: int, fault: int = 0):
-    validate(unit, cycle, fault)
-    return ai.explain(unit, cycle, fault)
+def explanation(unit: int, cycle: int, fault: int = 0, model=Depends(pick)):
+    validate(model, unit, cycle, fault)
+    return model.explain(unit, cycle, fault)
 
 
 @app.get("/api/models/metrics")
-def metrics():
-    return ai.comparisons()
+def metrics(dataset: str = "FD001", target: str = "capped"):
+    if dataset not in ai.DATASETS or target not in ("capped", "full"):
+        raise HTTPException(422, "Unknown comparison")
+    return ai.comparisons(dataset, target)
+
+
+@app.get("/api/research/{name}")
+def research(name: str):
+    files = {"experiments": "experiments/report.md", "seeds": "experiments/seeds.csv",
+             "endpoints": "benchmark/results.md", "robustness": "reliability/report.md",
+             "ablations": "experiments/ablation.csv", "targets": "experiments/targets.csv"}
+    if name not in files:
+        raise HTTPException(404, "Unknown research report")
+    path = Path("artifacts") / files[name]
+    return Response(path.read_bytes(), media_type="text/csv" if path.suffix == ".csv" else "text/markdown",
+                    headers={"Content-Disposition": f'attachment; filename="AeroPredict-{name}{path.suffix}"'})
 
 
 @app.websocket("/ws/telemetry")
-async def stream(ws: WebSocket, unit: int, cycle: int, fault: int = 0, speed: int = 1):
+async def stream(ws: WebSocket, unit: int, cycle: int, fault: int = 0, speed: int = 1,
+                 dataset: str = "FD001", variant: str = "quantile"):
     try:
-        validate(unit, cycle, fault)
+        model = await run_in_threadpool(pick, dataset, variant)
+        validate(model, unit, cycle, fault)
         if speed not in (1, 2, 4):
             raise HTTPException(422)
     except HTTPException:
@@ -65,9 +93,9 @@ async def stream(ws: WebSocket, unit: int, cycle: int, fault: int = 0, speed: in
         return
     await ws.accept()
     try:
-        for step in range(cycle+1, len(ai.indices[unit])+1):
+        for step in range(cycle+1, len(model.data[unit][0])+1):
             await asyncio.sleep(1 / speed)
-            await ws.send_json(await run_in_threadpool(ai.frame, unit, step, fault))
+            await ws.send_json(await run_in_threadpool(model.frame, unit, step, fault))
         await ws.close()
     except WebSocketDisconnect:
         pass
@@ -81,10 +109,9 @@ def database():
 
 
 @app.post("/api/reports")
-def save(unit: int, cycle: int, fault: int = 0):
-    validate(unit, cycle, fault)
-    report = dict(**ai.frame(unit, cycle, fault), version=ai.version, dataset="FD001",
-                  cap=ai.config["cap"], sensors=ai.sensors)
+def save(unit: int, cycle: int, fault: int = 0, model=Depends(pick)):
+    validate(model, unit, cycle, fault)
+    report = dict(**model.frame(unit, cycle, fault), cap=model.cap, sensors=ai.sensors)
     with closing(database()) as db, db:
         return db.execute("INSERT INTO snapshots(payload) VALUES (?)", (json.dumps(report),)).lastrowid
 
@@ -97,15 +124,18 @@ def reports():
 
 
 @app.get("/api/export")
-def export(unit: int, cycle: int, fault: int = 0):
-    validate(unit, cycle, fault)
+def export(unit: int, cycle: int, fault: int = 0, model=Depends(pick)):
+    validate(model, unit, cycle, fault)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["dataset","model","engine","cycle","offline_sensor","cap","low","median","high"])
-    for i, values in enumerate(ai.trajectory(unit, fault)[:cycle], 1):
-        writer.writerow(["FD001", ai.version, unit, i, fault or "", ai.config["cap"], *values])
+    writer.writerow(["dataset","model","engine","cycle","scenario","cap","low","estimate","high",
+                     *[f"S{s}_z" for s in ai.sensors]])
+    scenario = ai.SCENARIOS.get(fault, f"S{fault} offline")
+    for i, values in enumerate(model.trajectory(unit, fault)[:cycle], 1):
+        writer.writerow([model.dataset, model.version, unit, i, scenario, model.cap, *values,
+                         *model.readings(unit, fault)[i-1]])
     return Response(out.getvalue(), media_type="text/csv", headers={
-        "Content-Disposition": f'attachment; filename="FD001-{unit:03d}-cycle-{cycle}.csv"'})
+        "Content-Disposition": f'attachment; filename="{model.dataset}-{unit:03d}-cycle-{cycle}.csv"'})
 
 
 if Path("frontend/dist").exists():
