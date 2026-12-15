@@ -13,10 +13,8 @@ import {
   Search,
   ChevronRight,
   Wind,
-  Radio,
   SlidersHorizontal,
   Check,
-  Plane,
   ArrowUpRight,
 } from "lucide-react";
 import "@fontsource-variable/inter";
@@ -46,10 +44,12 @@ type Scores = Record<
   string,
   { RMSE: number; MAE: number; Bias: number; PHM: number }
 >;
+
 const label = (id: number) => "ENG-" + String(id).padStart(3, "0");
 const fmt = (v: number) => v.toFixed(1);
 const status = (v: number) =>
   v <= 30 ? "Priority" : v <= 60 ? "Watch" : "Routine";
+
 const names: Record<number, string> = {
   2: "LP compressor temperature",
   3: "HP compressor temperature",
@@ -66,40 +66,62 @@ const names: Record<number, string> = {
   20: "HP turbine coolant",
   21: "LP turbine coolant",
 };
+
 async function api<T>(url: string, method = "GET"): Promise<T> {
   const r = await fetch("/api/" + url, { method });
   if (!r.ok) throw Error("Request failed: " + r.status);
   return r.json();
 }
+
 const pages = ["Fleet monitor", "Model comparison", "Reports"];
+
+function LogoMark() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="8" cy="8" r="1.75" fill="currentColor" />
+      <path
+        d="M8 2.2C9.5 4 9.5 5.6 8 6.4M13.8 8C12 9.5 10.4 9.5 9.6 8M8 13.8C6.5 12 6.5 10.4 8 9.6M2.2 8C4 6.5 5.6 6.5 6.4 8"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function App() {
-  const [fleet, setFleet] = useState<Fleet>(),
-    [page, setPage] = useState(0),
-    [snap, setSnap] = useState<Snapshot>();
-  const [selection, select] = useState({ unit: 7, cycle: 240, fault: 0 }),
-    [playing, play] = useState(false),
-    [speed, setSpeed] = useState(1);
-  const [error, setError] = useState(""),
-    [tab, setTab] = useState(0),
-    [search, searchFor] = useState("");
+  const [fleet, setFleet] = useState<Fleet>();
+  const [page, setPage] = useState(0);
+  const [snap, setSnap] = useState<Snapshot>();
+  const [selection, select] = useState({ unit: 7, cycle: 240, fault: 0 });
+  const [playing, play] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState(0);
+  const [search, searchFor] = useState("");
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState(""),
-    [reports, setReports] = useState<Report[]>([]),
-    [scores, setScores] = useState<Scores>();
+  const [saved, setSaved] = useState("");
+  const [reports, setReports] = useState<Report[]>([]);
+  const [scores, setScores] = useState<Scores>();
   const [impact, setImpact] = useState<number[]>();
+
   const fail = () => {
-    setError("Connection failed. Check the local API and retry.");
+    setError("Connection failed. Check the local API and retry");
     play(false);
   };
+
   const f = snap?.current;
   const unit = fleet?.engines.find((e) => e.unit === selection.unit);
   const key = f ? f.unit + "-" + f.cycle + "-" + f.fault : "";
   const params = f
     ? "unit=" + f.unit + "&cycle=" + f.cycle + "&fault=" + f.fault
     : "";
+
   useEffect(() => {
     api<Fleet>("engines").then(setFleet).catch(fail);
   }, []);
+
   useEffect(() => {
     let active = true;
     setPending(true);
@@ -120,13 +142,15 @@ function App() {
       active = false;
     };
   }, [selection]);
-  function jump(unit: number, cycle: number, fault = 0) {
+
+  function jump(unitId: number, cycle: number, fault = 0) {
     play(false);
     setSnap(undefined);
     setImpact(undefined);
-    select({ unit, cycle, fault });
+    select({ unit: unitId, cycle, fault });
     setPage(0);
   }
+
   useEffect(() => {
     if (!playing || !unit || !f) return;
     let active = true;
@@ -161,6 +185,7 @@ function App() {
       ws.close();
     };
   }, [playing, speed, selection]);
+
   useEffect(() => {
     let active = true;
     setImpact(undefined);
@@ -174,30 +199,41 @@ function App() {
       active = false;
     };
   }, [key, tab, playing, page]);
+
   useEffect(() => {
     if (page === 1) api<Scores>("models/metrics").then(setScores).catch(fail);
     if (page === 2) api<Report[]>("reports").then(setReports).catch(fail);
   }, [page]);
+
   const engines =
     fleet?.engines.map((e) =>
       e.unit === f?.unit ? { ...e, cycle: f.cycle, median: f.median } : e,
     ) ?? [];
+
   const results = engines.filter((e) =>
     label(e.unit).toLowerCase().includes(search.toLowerCase()),
   );
+
   const go = (i: number) => {
     play(false);
     setPage(i);
   };
+
+  const s8Idx = fleet ? fleet.sensors.indexOf(8) : -1;
+  const s4Idx = fleet ? fleet.sensors.indexOf(4) : -1;
+  const fanSpeed = f && s8Idx >= 0 ? f.readings[s8Idx] : null;
+  const coreTemp = f && s4Idx >= 0 ? f.readings[s4Idx] : null;
+
   return (
     <>
       <header>
         <div className="wrap top">
           <button className="logo" onClick={() => go(0)}>
-            <span>
-              <Plane size={23} />
+            <span className="logoMark">
+              <LogoMark />
             </span>
-            AeroPredict <b>AI</b>
+            AeroPredict
+            <span className="logoTag">FD001</span>
           </button>
           <nav>
             {[Activity, ChartNoAxesColumn, Layers].map((Icon, i) => (
@@ -206,13 +242,14 @@ function App() {
                 className={page === i ? "active" : ""}
                 onClick={() => go(i)}
               >
-                <Icon size={17} />
+                <Icon size={16} strokeWidth={1.5} />
                 {pages[i]}
               </button>
             ))}
           </nav>
           <div className="mode">
-            <Radio size={16} /> Simulation
+            <span className="modeDot" />
+            Simulation
           </div>
         </div>
       </header>
@@ -220,10 +257,7 @@ function App() {
         <div className="heading">
           <div>
             <h1>{pages[page]}</h1>
-            <p>
-              NASA C-MAPSS &nbsp; / &nbsp; FD001 &nbsp; · &nbsp; Validation
-              fleet
-            </p>
+            <p>NASA C-MAPSS FD001 validation fleet</p>
           </div>
           {!page && f && (
             <div className="actions">
@@ -237,22 +271,32 @@ function App() {
                 }}
                 disabled={saved === key}
               >
-                {saved === key ? <Check /> : <Bookmark />}
+                {saved === key ? (
+                  <Check size={16} strokeWidth={1.5} />
+                ) : (
+                  <Bookmark size={16} strokeWidth={1.5} />
+                )}
                 {saved === key ? "Saved" : "Save snapshot"}
               </button>
-              <a className="btn blue" href={"/api/export?" + params}>
-                <Download />
+              <a className="btn btnPrimary" href={"/api/export?" + params}>
+                <Download size={16} strokeWidth={1.5} />
                 Export CSV
               </a>
             </div>
           )}
         </div>
+
         {error && (
           <div role="alert">
-            {error} <button onClick={() => location.reload()}>Retry</button>
+            <span>{error}</span>
+            <button className="btn" onClick={() => location.reload()}>
+              Retry
+            </button>
           </div>
         )}
+
         {!fleet && !error && <p>Loading engine histories…</p>}
+
         {!page && fleet && (
           <div className="layout">
             <aside className="panel">
@@ -260,13 +304,13 @@ function App() {
                 <h2>
                   Engines <small>{engines.length}</small>
                 </h2>
-                <span>RUL · cycles</span>
+                <span>RUL (cycles)</span>
               </div>
               <label className="search">
-                <Search size={16} />
+                <Search size={16} strokeWidth={1.5} />
                 <input
                   aria-label="Search engines"
-                  placeholder="Search engines"
+                  placeholder="Search"
                   value={search}
                   onChange={(e) => searchFor(e.target.value)}
                 />
@@ -284,7 +328,7 @@ function App() {
                       <small>Cycle {e.cycle}</small>
                     </div>
                     <strong>{fmt(e.median)}</strong>
-                    <ChevronRight size={14} />
+                    <ChevronRight size={16} strokeWidth={1.5} />
                   </button>
                 ))}
                 {!results.length && <p className="p-4">No matching engines</p>}
@@ -298,11 +342,19 @@ function App() {
                 ))}
               </div>
             </aside>
+
             {f && snap && unit ? (
               <section className="workspace">
                 <div className="panel">
                   <div className="hero">
-                    <Turbine />
+                    <Turbine
+                      playing={playing}
+                      speed={speed}
+                      fanSpeed={fanSpeed}
+                      coreTemp={coreTemp}
+                      fault={f.fault}
+                      status={status(f.median)}
+                    />
                     <div className="heroText">
                       <div className="flex items-center gap-3">
                         <h2>{label(f.unit)}</h2>
@@ -310,27 +362,47 @@ function App() {
                           {status(f.median)} review
                         </span>
                       </div>
-                      <p>Estimated remaining life</p>
+                      <p className="heroLabel">Estimated remaining life</p>
                       <div className="value">
-                        {f.median.toFixed(2)} <span>cycles</span>
+                        {f.median.toFixed(2)}
+                        <span>cycles</span>
                       </div>
                       <div className="interval">
-                        <Activity size={16} />
+                        <Activity size={16} strokeWidth={1.5} />
                         90% interval{" "}
                         <b>
                           {f.low.toFixed(2)} – {f.high.toFixed(2)}
                         </b>{" "}
                         cycles
                       </div>
+                      <div className="bayMeta">
+                        <span>
+                          Rotor{" "}
+                          <b>
+                            {f.fault === 8
+                              ? "S8 offline"
+                              : playing
+                                ? `Active · ${speed}×`
+                                : "Idle"}
+                          </b>
+                        </span>
+                        <span>
+                          N1 <b>{fanSpeed !== null ? fanSpeed.toFixed(2) : "—"}</b>
+                        </span>
+                        <span>
+                          EGT <b>{coreTemp !== null ? coreTemp.toFixed(2) : "—"}</b>
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <div className="controls">
                     <button
+                      className="iconBtn"
                       aria-label="Reset replay"
                       title="Reset replay"
                       onClick={() => jump(f.unit, 1, f.fault)}
                     >
-                      <RotateCcw />
+                      <RotateCcw size={16} strokeWidth={1.5} />
                     </button>
                     <button
                       className="play"
@@ -339,17 +411,19 @@ function App() {
                       onClick={() => play(!playing)}
                     >
                       {playing ? (
-                        <Pause fill="currentColor" />
+                        <Pause size={16} strokeWidth={1.5} fill="currentColor" />
                       ) : (
-                        <Play fill="currentColor" />
+                        <Play size={16} strokeWidth={1.5} fill="currentColor" />
                       )}
                     </button>
                     <button
+                      className="iconBtn"
                       aria-label="Next cycle"
+                      title="Next cycle"
                       disabled={pending || f.cycle === unit.length}
                       onClick={() => jump(f.unit, f.cycle + 1, f.fault)}
                     >
-                      <StepForward />
+                      <StepForward size={16} strokeWidth={1.5} />
                     </button>
                     <input
                       type="range"
@@ -383,18 +457,22 @@ function App() {
                     </select>
                   </div>
                 </div>
+
                 <div className="detail">
                   <div className="panel chart">
-                    <h2>Remaining life trend</h2>
+                    <div className="chartHead">
+                      <h2>Remaining life trend</h2>
+                    </div>
                     <div className="keys">
                       <span>Median RUL</span>
                       <span>90% interval</span>
                     </div>
                     <Trend history={snap.history} />
-                    <p>
+                    <p className="chartFoot">
                       Quantile CNN-GRU · Target capped at {fleet.cap} cycles
                     </p>
                   </div>
+
                   <div className="panel sensor">
                     <div className="tabs">
                       {["Sensors", "AI explanation"].map((t, i) => (
@@ -411,7 +489,7 @@ function App() {
                       ))}
                     </div>
                     <label className="fault">
-                      <SlidersHorizontal size={16} />
+                      <SlidersHorizontal size={16} strokeWidth={1.5} />
                       Fault
                       <select
                         aria-label="Sensor fault"
@@ -428,29 +506,39 @@ function App() {
                     </label>
                     {tab === 0 ? (
                       <>
-                        <p>
+                        <p className="sensorSub">
                           Standardized readings · {14 - Number(!!f.fault)}/14
                           active
                         </p>
                         <div className="scroll">
-                          {fleet.sensors.map((s, i) => (
-                            <div className="reading" key={s}>
-                              <b>S{s}</b>
-                              <span>{names[s]}</span>
-                              <strong>
-                                {f.readings[i]?.toFixed(2) ?? "Offline"}
-                              </strong>
-                            </div>
-                          ))}
+                          {fleet.sensors.map((s, i) => {
+                            const val = f.readings[i];
+                            return (
+                              <div
+                                className={
+                                  val === null
+                                    ? "reading readingOffline"
+                                    : "reading"
+                                }
+                                key={s}
+                              >
+                                <b>S{s}</b>
+                                <span>{names[s]}</span>
+                                <strong>
+                                  {val !== null ? val.toFixed(2) : "Offline"}
+                                </strong>
+                              </div>
+                            );
+                          })}
                         </div>
                       </>
                     ) : (
                       <>
-                        <p>
+                        <p className="sensorSub">
                           {playing
                             ? "Pause to explain this prediction"
                             : impact
-                              ? "Impact vs. mean readings · cycles"
+                              ? "Impact vs. mean readings (cycles)"
                               : "Calculating contributions…"}
                         </p>
                         <div className="scroll">
@@ -477,7 +565,7 @@ function App() {
                                             ) +
                                           "%",
                                         background:
-                                          v > 0 ? "#168474" : "#3566c9",
+                                          v > 0 ? "#16a34a" : "#2563eb",
                                       }}
                                     />
                                   </span>
@@ -492,6 +580,7 @@ function App() {
                     )}
                   </div>
                 </div>
+
                 <p className="note">
                   {f.fault
                     ? "S" + f.fault + " is unavailable throughout this replay. "
@@ -506,6 +595,7 @@ function App() {
             )}
           </div>
         )}
+
         {page === 1 && scores && (
           <section className="panel tablePanel">
             <h2>FD001 validation results</h2>
@@ -525,7 +615,12 @@ function App() {
                   .sort((a, b) => a[1].RMSE - b[1].RMSE)
                   .map(([name, m]) => (
                     <tr key={name}>
-                      <td>{name}</td>
+                      <td>
+                        {name}
+                        {name === "Quantile GRU" && (
+                          <span className="modelTag">In use</span>
+                        )}
+                      </td>
                       {[m.RMSE, m.MAE, m.Bias, m.PHM].map((n, i) => (
                         <td key={i}>{n.toFixed(2)}</td>
                       ))}
@@ -540,6 +635,7 @@ function App() {
             </p>
           </section>
         )}
+
         {page === 2 && (
           <section className="panel tablePanel">
             <h2>Saved snapshots</h2>
@@ -577,7 +673,7 @@ function App() {
                           className="btn"
                           onClick={() => jump(r.unit, r.cycle, r.fault)}
                         >
-                          Open <ArrowUpRight />
+                          Open <ArrowUpRight size={16} strokeWidth={1.5} />
                         </button>
                       </td>
                     </tr>
@@ -591,12 +687,15 @@ function App() {
             )}
           </section>
         )}
+
         <footer>
-          <Wind size={16} /> Simulated engine histories · Research use only{" "}
+          <Wind size={16} strokeWidth={1.5} /> Simulated engine histories ·
+          Research use only
           <span>{fleet?.version}</span>
         </footer>
       </main>
     </>
   );
 }
+
 createRoot(document.getElementById("root")!).render(<App />);

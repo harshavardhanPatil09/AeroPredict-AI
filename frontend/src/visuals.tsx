@@ -33,48 +33,75 @@ export function Trend({ history }: { history: number[][] }) {
     const axis = {
       fixedrange: true,
       zeroline: false,
-      tickfont: { color: "#65758c", size: 11 },
-      gridcolor: "#e8edf4",
+      tickfont: {
+        color: "#6b7487",
+        size: 11,
+        family:
+          "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+      },
+      gridcolor: "rgba(17, 24, 39, 0.06)",
     };
     Plotly.react(
       ref.current,
       [
-        trace(0, "Lower", "#a0bff6", 0.6),
+        trace(0, "Lower", "rgba(37, 99, 235, 0.32)", 0.8),
         {
-          ...trace(2, "Upper", "#a0bff6", 0.6),
+          ...trace(2, "Upper", "rgba(37, 99, 235, 0.32)", 0.8),
           fill: "tonexty",
-          fillcolor: "rgba(47,115,244,.15)",
+          fillcolor: "rgba(37, 99, 235, 0.10)",
         },
-        trace(1, "Median", "#2264da", 2.5),
+        trace(1, "Median", "#2563eb", 2.2),
         {
           x: [history.length],
           y: [history.at(-1)![1]],
           mode: "markers",
           marker: {
-            size: 10,
-            color: "#2264da",
-            line: { color: "white", width: 2 },
+            size: 9,
+            color: "#2563eb",
+            line: { color: "#ffffff", width: 2 },
           },
           hoverinfo: "skip",
         },
       ],
       {
-        margin: { l: 35, t: 10, b: 40, r: 19 },
+        margin: { l: 36, t: 12, b: 40, r: 16 },
         autosize: true,
         showlegend: false,
         hovermode: "x unified",
-        font: { family: "Inter Variable,Arial", size: 11 },
+        paper_bgcolor: "transparent",
+        plot_bgcolor: "transparent",
+        font: { family: "Inter Variable, sans-serif", size: 11 },
+        shapes: [
+          {
+            type: "line",
+            xref: "paper",
+            x0: 0,
+            x1: 1,
+            y0: 30,
+            y1: 30,
+            line: { color: "rgba(220, 38, 38, 0.25)", width: 1, dash: "dot" },
+          },
+          {
+            type: "line",
+            xref: "paper",
+            x0: 0,
+            x1: 1,
+            y0: 60,
+            y1: 60,
+            line: { color: "rgba(217, 119, 6, 0.25)", width: 1, dash: "dot" },
+          },
+        ],
         xaxis: {
           ...axis,
           range: [0, Math.max(history.length + 2, 10)],
           showgrid: false,
           title: {
             text: "Observed cycle",
-            font: { size: 11, color: "#64748b" },
-            standoff: 5,
+            font: { size: 11, color: "#6b7487" },
+            standoff: 8,
           },
         },
-        yaxis: { ...axis, range: [0, 131], dtick: 25 },
+        yaxis: { ...axis, range: [0, 132], dtick: 25 },
       },
       { displayModeBar: false, responsive: true },
     );
@@ -89,70 +116,227 @@ export function Trend({ history }: { history: number[][] }) {
   );
 }
 
-export function Turbine() {
+type TurbineProps = {
+  playing: boolean;
+  speed: number;
+  fanSpeed: number | null;
+  coreTemp: number | null;
+  fault: number;
+  status: string;
+};
+
+const faultStation = (fault: number) => {
+  if ([8, 13, 15].includes(fault)) return "fan";
+  if ([2].includes(fault)) return "lpc";
+  if ([3, 7, 11, 14].includes(fault)) return "hpc";
+  if ([9, 12, 17].includes(fault)) return "core";
+  if ([4, 20, 21].includes(fault)) return "lpt";
+  return "";
+};
+
+export function Turbine({
+  playing,
+  speed,
+  fanSpeed,
+  coreTemp,
+  fault,
+  status,
+}: TurbineProps) {
+  const rotorRef = useRef<SVGGElement>(null);
+  const flowRef = useRef<SVGGElement>(null);
+  const angleRef = useRef(0);
+  const flowOffsetRef = useRef(0);
+  const velocityRef = useRef(26);
+
+  // Target angular velocity (deg/sec) driven by playback state & standardized S8 fan speed
+  const s8Factor = fanSpeed !== null ? Math.max(0.75, Math.min(1.45, 1 + fanSpeed * 0.14)) : 1;
+  const targetVelocity =
+    fault === 8
+      ? 14
+      : playing
+        ? 145 * speed * s8Factor
+        : 28 * s8Factor;
+
+  const targetRef = useRef(targetVelocity);
+  targetRef.current = targetVelocity;
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      // Smooth spool-up / spool-down inertia
+      velocityRef.current += (targetRef.current - velocityRef.current) * Math.min(1, dt * 4.5);
+      angleRef.current = (angleRef.current + velocityRef.current * dt) % 360;
+      flowOffsetRef.current = (flowOffsetRef.current - velocityRef.current * 0.28 * dt) % 36;
+
+      if (rotorRef.current) {
+        rotorRef.current.setAttribute("transform", `rotate(${angleRef.current.toFixed(2)})`);
+      }
+      if (flowRef.current) {
+        flowRef.current.setAttribute("stroke-dashoffset", flowOffsetRef.current.toFixed(2));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const station = faultStation(fault);
+  const coreHeat =
+    status === "Priority"
+      ? "#e5484d"
+      : status === "Watch"
+        ? "#e5a93b"
+        : "#3b82f6";
+  const heatOpacity =
+    coreTemp !== null
+      ? Math.max(0.18, Math.min(0.55, 0.28 + coreTemp * 0.08))
+      : 0.25;
+
   return (
-    <svg viewBox="0 0 440 230" aria-hidden="true" className="turbine">
+    <svg viewBox="0 0 460 230" aria-hidden="true" className="turbine">
       <defs>
-        <linearGradient id="metal" x2="0" y2="1">
-          <stop stopColor="#a7d4fc" />
-          <stop offset=".18" stopColor="#4879a7" />
-          <stop offset=".45" stopColor="#214e79" />
-          <stop offset=".84" stopColor="#092744" />
-          <stop offset="1" stopColor="#6395c4" />
+        <linearGradient id="casing" x2="0" y2="1">
+          <stop stopColor="#94a3b8" />
+          <stop offset=".16" stopColor="#475569" />
+          <stop offset=".48" stopColor="#1e293b" />
+          <stop offset=".85" stopColor="#0f172a" />
+          <stop offset="1" stopColor="#64748b" />
         </linearGradient>
         <linearGradient id="blade" x2=".8" y2="1">
-          <stop stopColor="#ccedff" />
-          <stop offset=".46" stopColor="#568dbd" />
-          <stop offset=".9" stopColor="#163551" />
+          <stop stopColor="#e2e8f0" />
+          <stop offset=".45" stopColor="#64748b" />
+          <stop offset=".92" stopColor="#1e293b" />
         </linearGradient>
-        <pattern id="mesh" width="22" height="22" patternUnits="userSpaceOnUse">
-          <path d="M0 22V0H22" fill="none" stroke="#80b6fc" opacity=".24" />
-        </pattern>
+        <linearGradient id="exhaust" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor={coreHeat} stopOpacity={heatOpacity} />
+          <stop offset="1" stopColor={coreHeat} stopOpacity="0" />
+        </linearGradient>
       </defs>
-      <rect width="440" height="230" fill="url(#mesh)" />
-      <g transform="rotate(-9 220 115)" stroke="#9dcef8" strokeWidth=".8">
-        <path fill="url(#metal)" d="M260 83L418 110V124L260 153Z" />
-        <path fill="url(#metal)" d="M191 55L351 73Q374 114 351 159L191 185Z" />
+
+      {/* Subtle centerline & station markers */}
+      <line
+        x1="28"
+        y1="115"
+        x2="442"
+        y2="115"
+        stroke="rgba(238,240,245,0.10)"
+        strokeWidth="1"
+        strokeDasharray="4 4"
+      />
+
+      {/* Live airflow streamlines */}
+      <g
+        ref={flowRef}
+        stroke={playing ? "rgba(147,197,253,0.42)" : "rgba(147,197,253,0.18)"}
+        strokeWidth="1.2"
+        strokeDasharray="10 26"
+        fill="none"
+      >
+        <path d="M 18 72 L 105 72" />
+        <path d="M 12 115 L 92 115" />
+        <path d="M 18 158 L 105 158" />
+        <path d="M 358 92 L 444 96" />
+        <path d="M 358 138 L 444 134" />
+      </g>
+
+      <g transform="rotate(-7 220 115)" stroke="rgba(226,232,240,0.45)" strokeWidth=".75">
+        {/* Exhaust plume */}
+        <path d="M352 90 L440 82 L440 148 L352 140 Z" fill="url(#exhaust)" stroke="none" />
+
+        {/* Tailcone & exhaust nozzle */}
+        <path fill="url(#casing)" d="M260 83L418 110V124L260 153Z" />
+        <path
+          fill="url(#casing)"
+          d="M191 55L351 73Q374 114 351 159L191 185Z"
+          stroke={station === "lpt" ? "#e5484d" : undefined}
+          strokeWidth={station === "lpt" ? 1.6 : undefined}
+        />
+
+        {/* Turbine & compressor stage vanes */}
         {Array.from({ length: 24 }, (_, i) => (
           <path
             key={i}
             d={`M${225 + i * 5} ${58 + i * 0.62} q35 48 0 ${119 - i * 1.16}`}
             fill="none"
-            stroke="#74a8da"
-            opacity=".7"
+            stroke={
+              station === "lpt" && i > 14
+                ? "rgba(229,72,77,0.75)"
+                : station === "core" && i >= 7 && i <= 14
+                  ? "rgba(229,72,77,0.75)"
+                  : "rgba(148,163,184,0.42)"
+            }
           />
         ))}
+
+        {/* Bypass nacelle & compressor housing */}
         <path
           d="M116 19Q182 13 277 42Q320 103 282 189Q207 207 116 211Z"
-          fill="url(#metal)"
+          fill="url(#casing)"
+          stroke={station === "hpc" || station === "lpc" ? "#e5484d" : undefined}
+          strokeWidth={station === "hpc" || station === "lpc" ? 1.6 : undefined}
         />
         {Array.from({ length: 12 }, (_, i) => (
           <path
             key={i}
             d={`M${139 + i * 12} ${19 + i * i * 0.15} Q${239 + i * 9} 102 ${141 + i * 12} ${210 - i * i * 0.15}`}
             fill="none"
-            opacity={i % 4 === 0 ? 0.86 : 0.23}
+            opacity={i % 4 === 0 ? 0.65 : 0.2}
           />
         ))}
         <path d="M157 52L276 64M184 155L290 146M164 177L286 165" fill="none" />
-        <ellipse cx="115" cy="115" rx="77" ry="96" fill="url(#metal)" />
-        <ellipse cx="112" cy="115" rx="67" ry="86" fill="#081e38" />
+
+        {/* Intake lip & fan shroud */}
+        <ellipse
+          cx="115"
+          cy="115"
+          rx="77"
+          ry="96"
+          fill="url(#casing)"
+          stroke={station === "fan" ? "#e5484d" : undefined}
+          strokeWidth={station === "fan" ? 1.8 : undefined}
+        />
+        <ellipse cx="112" cy="115" rx="67" ry="86" fill="#090d16" />
+
+        {/* Rotating 26-blade N1 fan & spinner */}
         <g transform="translate(112 115) scale(.76 1)">
-          {Array.from({ length: 26 }, (_, i) => (
+          <g ref={rotorRef}>
+            {Array.from({ length: 26 }, (_, i) => (
+              <path
+                key={i}
+                transform={`rotate(${(360 * i) / 26})`}
+                fill="url(#blade)"
+                stroke="rgba(226,232,240,0.4)"
+                strokeWidth=".45"
+                d="M-6 -14 Q-28 -39 -18 -81 L-1 -84 Q-9 -45 6 -16Z"
+              />
+            ))}
+            <circle r="21" fill="url(#casing)" />
             <path
-              key={i}
-              transform={`rotate(${(360 * i) / 26})`}
+              d="M-1 -19Q-56 -3 -14 17Q8 22 14 2Q14 -20 -1 -19"
               fill="url(#blade)"
-              strokeWidth=".45"
-              d="M-6 -14 Q-28 -39 -18 -81 L-1 -84 Q-9 -45 6 -16Z"
             />
-          ))}
-          <circle r="21" fill="url(#metal)" />
-          <path
-            d="M-1 -19Q-56 -3 -14 17Q8 22 14 2Q14 -20 -1 -19"
-            fill="url(#blade)"
-          />
+          </g>
         </g>
+      </g>
+
+      {/* Station callouts */}
+      <g
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+        fontSize="9.5"
+        fill="rgba(226,232,240,0.62)"
+      >
+        <text x="108" y="218" textAnchor="middle" fill={station === "fan" ? "#f87171" : undefined}>
+          N1 FAN
+        </text>
+        <text x="232" y="214" textAnchor="middle" fill={station === "hpc" || station === "lpc" ? "#f87171" : undefined}>
+          HPC
+        </text>
+        <text x="336" y="198" textAnchor="middle" fill={station === "lpt" || station === "core" ? "#f87171" : undefined}>
+          HPT / LPT
+        </text>
       </g>
     </svg>
   );
