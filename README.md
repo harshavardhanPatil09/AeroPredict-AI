@@ -160,6 +160,32 @@ The convolution detects patterns across three successive cycles. The GRU tracks 
 
 ## Results
 
+### Independent test endpoints
+
+Each frozen model receives the final 30 observed cycles of each test engine. Six FD002 histories are shorter and use masked left padding. The evaluator reads reference labels after inference and scores the same predictions against both the supplied RUL and a reference capped at 125 cycles.
+
+| Subset | Engines | Lowest full RUL RMSE | Full RMSE | Full MAE | Capped RMSE |
+|---|---:|---|---:|---:|---:|
+| FD001 | 100 | XGBoost | 14.42 | 11.18 | 13.36 |
+| FD002 | 259 | Condition-specific CNN-GRU | 28.62 | 20.36 | 17.12 |
+
+![Test endpoint predictions against full remaining cycles](artifacts/benchmark/endpoints.png)
+
+On FD001 the quantile model achieved **2.69 cycles MAE** on the 25 engines with at most 30 cycles left. Its nominal 90% interval covered **91 of 100 capped targets**, with mean width 40.92 cycles. This interval is calibrated for capped remaining life only. Long remaining lives are difficult to estimate, especially on FD002 where 57 engines exceed the training cap.
+
+[Full results](artifacts/benchmark/results.md) · [FD001 predictions](artifacts/benchmark/FD001.csv) · [FD002 predictions](artifacts/benchmark/FD002.csv) · [Input hashes](artifacts/benchmark/inputs.json)
+
+To reproduce the endpoint study with the saved models, run the command below from the project root. It downloads missing benchmark files, checks their recorded hashes and regenerates the reports without training. Preserve the original checkpoints and these scores before any further experiments. Future model selection should use development engines only. Both reported test sets have now been inspected.
+
+```powershell
+.\.venv\Scripts\python.exe -B evaluate_endpoints.py
+```
+
+### Validation histories
+
+The following experiments use complete development trajectories, with one score per observed cycle. Their results describe validation performance and use different weighting from the endpoint benchmark.
+
+
 ### FD001 · One operating condition
 
 The comparison covers **3,160 validation windows from 15 engines**. All five models learned the same capped target. The final column scores those same predictions against full remaining life.
@@ -186,7 +212,7 @@ The experiment kept the CNN-GRU, attention mechanism, context encoder and engine
 
 The original global model predicted only **85.03–90.01 cycles** across 8,166 validation windows. ZCA whitening uses the training sensors’ covariance to reduce correlations after standardization. The new model predicted **4.37–121.23 cycles** and reduced RMSE by **53.5%** compared with the original global model. Error fell on all 39 validation engines.
 
-Condition-specific scaling reduced RMSE by another 1.75 cycles compared with whitening. These results come from one seed and the same validation split used to select checkpoints. Independent testing and repeated runs are still pending.
+Condition-specific scaling reduced RMSE by another 1.75 cycles compared with whitening. These results come from one seed and the same validation split used to select checkpoints. Repeated runs across seeds are still pending.
 
 <details>
 <summary>How to interpret the metrics</summary>
@@ -240,8 +266,8 @@ The model, calibration settings, chart, predictions, report and per-example expl
 - **Data separation** — Seed 42 determines the engine split before window generation. All scaling statistics and the six FD002 K-means centers come from training engines.
 - **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
 - **Training** — The point-estimate neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
-- **Selection** — The lowest capped validation RMSE selects each checkpoint. The same validation engines supply the reported results. Official test endpoints remain reserved.
-- **Verification** — Twenty automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics operating-condition clustering, quantiles, calibration, missing readings attribution completeness, replay, fault injection, reports and API responses.
+- **Selection** — The lowest capped validation RMSE selects each checkpoint. Validation tables use those engines. The separate endpoint study uses frozen weights and test trajectories.
+- **Verification** — Twenty-three automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics, endpoint alignment, operating-condition clustering, quantiles, calibration, missing readings, attribution completeness, replay, fault injection, reports and API responses.
 
 ## Local workspace
 
@@ -306,11 +332,12 @@ Training again replaces the corresponding saved checkpoints and reports.
 - [x] Calibrate FD001 prediction intervals and measure coverage under sensor outages.
 - [x] Explain FD001 medians with Integrated Gradients and temporal occlusion.
 - [x] Build a FastAPI inference service and React dashboard for recorded fleet replay.
-- [ ] Report independent endpoint metrics and per-engine trajectory errors.
+- [x] Report independent FD001 and FD002 endpoint metrics.
+- [ ] Summarize trajectory errors with equal weight per engine.
 
 ## Data and attribution
 
-The benchmark comes from Saxena and Goebel's [NASA C-MAPSS Jet Engine Simulated Data](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data). The experiments used files from a [public C-MAPSS mirror](https://github.com/hankroark/Turbofan-Engine-Degradation/tree/master/CMAPSSData). Recorded SHA-256 hashes identify the downloaded snapshot. Equivalence to the NASA archive has not been independently verified.
+The benchmark comes from Saxena and Goebel's [NASA C-MAPSS Jet Engine Simulated Data](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data). The experiments used files from a [public C-MAPSS mirror](https://github.com/hankroark/Turbofan-Engine-Degradation/tree/master/CMAPSSData). Recorded SHA-256 hashes identify the downloaded snapshot. All numeric values in the FD001 and FD002 training, test and RUL files matched the [NASA archive](https://data.nasa.gov/docs/legacy/CMAPSSData.zip) on 15 December 2026. Archive SHA-256: 74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f.
 
 **Research scope** — All results concern simulated engines. A cycle has no fixed conversion to flight hours or days. These estimates cannot determine airworthiness or guide operational maintenance.
 
