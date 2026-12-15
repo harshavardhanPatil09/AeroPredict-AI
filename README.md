@@ -267,7 +267,7 @@ The model, calibration settings, chart, predictions, report and per-example expl
 - **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
 - **Training** — The point-estimate neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
 - **Selection** — The lowest capped validation RMSE selects each checkpoint. Validation tables use those engines. The separate endpoint study uses frozen weights and test trajectories.
-- **Verification** — Twenty-three automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics, endpoint alignment, operating-condition clustering, quantiles, calibration, missing readings, attribution completeness, replay, fault injection, reports and API responses.
+- **Verification** — The automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics, endpoint alignment, operating-condition clustering, quantiles, calibration, missing readings, attribution completeness, replay, fault injection, reports and API responses.
 
 ## Local workspace
 
@@ -324,20 +324,47 @@ Training again replaces the corresponding saved checkpoints and reports.
 
 </details>
 
+## Hybrid optimization experiments
+
+[Research report](artifacts/experiments/report.md) · [Search trials](artifacts/experiments/search.csv) · [Controlled comparisons](artifacts/experiments/ablation.csv) · [Engine-level errors](artifacts/experiments/engine_metrics.csv)
+
+These runs use only development engines. FD001 and FD002 retain their original engine assignments. FD003 uses 70 training, 15 validation and 15 reserved engines. FD004 uses 174, 37 and 38. Neither reserved calibration engines nor official endpoints participate in fitting or checkpoint selection. FD003 and FD004 test performance remains unknown.
+
+The experimental hybrid uses parallel causal convolutions, a GRU, layer normalization, temporal attention and a residual from the observed sensor mean. FD002 and FD004 also receive current operating settings. A point regression head shares the representation with three ordered quantiles. The objective combines scaled squared error and pinball loss. AdamW uses cosine learning-rate decay and gradient clipping. The auxiliary intervals have no conformal calibration. The live dashboard continues to use the previously calibrated FD001 model.
+
+Optuna searched eight FD001 configurations using capped training labels and full validation RMSE. The selected 50-cycle configuration was retrained on each dataset with three seeds. A separate controlled experiment pairs capped and uncapped training using the same 30-cycle reference architecture. Validation histories overlap and checkpoint selection uses validation RMSE, so the reported changes are exploratory.
+
+### Reproduce the experiments
+
+Install the updated requirements first. From PowerShell, run these commands in order. The initial run verifies the development files and obtains missing FD003 and FD004 training tables from the NASA archive. The last two commands use saved results without retraining.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -B optimize_models.py
+.\.venv\Scripts\python.exe -B run_experiments.py ablation
+.\.venv\Scripts\python.exe -B run_experiments.py seeds --workers 3
+.\.venv\Scripts\python.exe -B run_experiments.py targets --workers 2
+.\.venv\Scripts\python.exe -B benchmark_inference.py
+.\.venv\Scripts\python.exe -B summarize_experiments.py
+```
+
+Set workers to 1 for a lower memory footprint. Configuration lives in [optimization.json](configs/optimization.json). Each subset entry specifies training, validation and reserved engine counts followed by the training stride. Training again replaces matching experimental files under `artifacts/experiments/`. The original checkpoints and endpoint reports stay separate.
+
 ## Roadmap
 
 - [x] Validate simulated engine trajectories and build engine-independent splits.
 - [x] Compare five models on FD001 and three scaling methods on FD002.
-- [ ] Repeat experiments across seeds and extend evaluation to FD003 and FD004.
+- [x] Repeat development experiments across seeds and extend validation to FD003 and FD004.
+- [ ] Evaluate a frozen selection on FD003 and FD004 test endpoints.
 - [x] Calibrate FD001 prediction intervals and measure coverage under sensor outages.
 - [x] Explain FD001 medians with Integrated Gradients and temporal occlusion.
 - [x] Build a FastAPI inference service and React dashboard for recorded fleet replay.
 - [x] Report independent FD001 and FD002 endpoint metrics.
-- [ ] Summarize trajectory errors with equal weight per engine.
+- [x] Summarize selected hybrid trajectory errors with equal weight per engine.
 
 ## Data and attribution
 
-The benchmark comes from Saxena and Goebel's [NASA C-MAPSS Jet Engine Simulated Data](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data). The experiments used files from a [public C-MAPSS mirror](https://github.com/hankroark/Turbofan-Engine-Degradation/tree/master/CMAPSSData). Recorded SHA-256 hashes identify the downloaded snapshot. All numeric values in the FD001 and FD002 training, test and RUL files matched the [NASA archive](https://data.nasa.gov/docs/legacy/CMAPSSData.zip) on 15 December 2026. Archive SHA-256: 74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f.
+The benchmark comes from Saxena and Goebel's [NASA C-MAPSS Jet Engine Simulated Data](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data). The FD001 and FD002 experiments used files from a [public C-MAPSS mirror](https://github.com/hankroark/Turbofan-Engine-Degradation/tree/master/CMAPSSData). Recorded SHA-256 hashes identify the downloaded snapshot. All numeric values in the FD001 and FD002 training, test and RUL files matched the [NASA archive](https://data.nasa.gov/docs/legacy/CMAPSSData.zip) on 15 December 2026. Archive SHA-256: 74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f.
 
 **Research scope** — All results concern simulated engines. A cycle has no fixed conversion to flight hours or days. These estimates cannot determine airworthiness or guide operational maintenance.
 

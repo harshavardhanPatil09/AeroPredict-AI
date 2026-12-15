@@ -1,0 +1,13 @@
+{
+  "split_seed": 42, "seeds": [42,123,456],
+  "trials": 8, "search_epochs": 6, "epochs": 12, "patience": 4,
+  "subsets": {
+    "FD001": [70,15,15,5],
+    "FD002": [182,39,39,12],
+    "FD003": [70,15,15,5],
+    "FD004": [174,37,38,12]
+  },
+  "base": {"lr":0.003,"hidden":32,"dropout":0.15,"batch":128,"window":30,
+           "filters":16,"kernel":3,"attention":true,"residual":true,"multiscale":true,
+           "all_sensors":false,"capped":true,"sensor_dropout":false,"regime":true,"context":true}
+}

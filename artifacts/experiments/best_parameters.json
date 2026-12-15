@@ -1,0 +1,17 @@
+{
+  "lr": 0.004603861400519356,
+  "hidden": 32,
+  "dropout": 0.10239887318232696,
+  "batch": 32,
+  "window": 50,
+  "filters": 32,
+  "kernel": 3,
+  "attention": true,
+  "residual": true,
+  "multiscale": true,
+  "all_sensors": false,
+  "capped": true,
+  "sensor_dropout": false,
+  "regime": true,
+  "context": true
+}
