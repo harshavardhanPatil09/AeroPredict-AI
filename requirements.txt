@@ -2,3 +2,7 @@ numpy==2.2.6
 matplotlib==3.10.3
 xgboost==3.0.2
 torch==2.7.1
+fastapi==0.116.1
+uvicorn==0.35.0
+websockets==15.0.1
+httpx==0.28.1

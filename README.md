@@ -9,7 +9,7 @@
 ![XGBoost 3.0.2](https://img.shields.io/badge/XGBoost-3.0.2-086B63)
 ![NASA C-MAPSS](https://img.shields.io/badge/NASA_C--MAPSS-FD001_%C2%B7_FD002-243B64)
 
-[Overview](#overview) · [Prediction example](#prediction-example) · [Architecture](#architecture) · [Results](#results) · [Reproducibility](#reproducibility) · [Roadmap](#roadmap)
+[Overview](#overview) · [Dashboard](#fleet-dashboard) · [Prediction example](#prediction-example) · [Architecture](#architecture) · [Results](#results) · [Reproducibility](#reproducibility) · [Roadmap](#roadmap)
 
 </div>
 
@@ -30,6 +30,46 @@ On FD001, the LSTM had the lowest mean absolute error at **8.29 cycles** against
 <a href="https://commons.wikimedia.org/wiki/File:Turbofan_operation.svg">Turbofan operation</a> by K. Aainsqatsi via Wikimedia Commons · <a href="https://creativecommons.org/licenses/by/2.5/">CC BY 2.5</a> · Unmodified</p>
 
 Changes in temperature, pressure and shaft speed can reflect both degradation and operating conditions. AeroPredict compares sensor histories across engines and tests whether accounting for the operating environment helps separate these effects.
+
+## Fleet dashboard
+
+Open [AeroPredict](http://127.0.0.1:8000) after starting the local server. FastAPI serves the built React app and [interactive API documentation](http://127.0.0.1:8000/docs) on the same port. The dashboard uses 15 FD001 validation histories, the saved quantile CNN-GRU and its calibration settings. FD002 remains a separate experiment.
+
+### Start on Windows
+
+From the project root, run the following command in PowerShell after setup. Keep the terminal open. Press Ctrl+C to stop.
+
+```powershell
+.\.venv\Scripts\python.exe -B -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+
+<details>
+<summary>First installation or a fresh checkout</summary>
+
+Use Python 3.11 and Node.js 24 with npm. Data preparation requires internet access if the raw files are missing. The existing model artifacts are sufficient for the dashboard.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -B prepare_data.py
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run build
+```
+
+Rebuild after frontend changes. For development, run `npm.cmd --prefix frontend run dev` in a second terminal with FastAPI running. Vite proxies API and WebSocket requests to port 8000.
+
+</details>
+
+### Demo walkthrough
+
+1. Open ENG-007 at cycle 240. The median is 26.14 cycles with a nominal 90% interval of 14.61–38.05.
+2. Select **S4 offline** under Sensors. The median changes to 31.29 cycles. A fault removes one sensor for the entire selected trajectory. Return to **None** for the original history.
+3. Select **AI explanation** to inspect signed Integrated Gradients contributions in cycles. The missing sensor is held unavailable in the reference. Attribution measures model influence, not a cause of failure.
+4. Play, pause, step or seek through the recording. The API caches predictions for independent windows. WebSocket replay reveals one cycle at a time. Engine rows start at illustrative positions in each recording and reset when switching engines.
+5. **Save snapshot** stores a local SQLite record in `artifacts/replays.sqlite3`. **Reports** reopens a saved position with the currently loaded model. **Export CSV** downloads the selected prediction history through the displayed cycle.
+6. **Model comparison** shows clean FD001 validation errors. Fault selection only changes the fleet view. The review bands are illustrative UI settings, with priority at 30 cycles or below and watch through 60. They have no operational aviation meaning.
+
+The server is for local research use on loopback. It has no login or public deployment configuration. Restart it after updating model checkpoints.
 
 ## Prediction example
 
@@ -201,12 +241,14 @@ The model, calibration settings, chart, predictions, report and per-example expl
 - **Sampling** — FD001 uses every cycle. FD002 samples every fifth training window while keeping consecutive readings inside each window. Both validation sets use every cycle.
 - **Training** — The point-estimate neural models use AdamW, a learning rate of 0.001, batches of 64 and mean squared error. Training stops after seven epochs without improvement, with limits of 100 epochs for FD001 and 20 for FD002.
 - **Selection** — The lowest capped validation RMSE selects each checkpoint. The same validation engines supply the reported results. Official test endpoints remain reserved.
-- **Verification** — Sixteen automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics operating-condition clustering, quantiles, calibration, missing readings and attribution completeness.
+- **Verification** — Twenty automated tests cover input validation, engine separation, scaling, whitening, window labels, causal features, padding, metrics operating-condition clustering, quantiles, calibration, missing readings attribution completeness, replay, fault injection, reports and API responses.
 
 ## Local workspace
 
 | Folder | Contents |
 |---|---|
+| `backend/` | FastAPI routes, WebSocket replay, SQLite reports and inference |
+| `frontend/` | React, TypeScript, Vite, Tailwind CSS and Plotly |
 | `configs/` | Sensor selection, target cap, window length, seed and dataset checksums |
 | `data/` | Original files, engine assignments and processed windows |
 | `src/` | Data loading, preprocessing, models and reporting |
@@ -263,7 +305,7 @@ Training again replaces the corresponding saved checkpoints and reports.
 - [ ] Repeat experiments across seeds and extend evaluation to FD003 and FD004.
 - [x] Calibrate FD001 prediction intervals and measure coverage under sensor outages.
 - [x] Explain FD001 medians with Integrated Gradients and temporal occlusion.
-- [ ] Build a FastAPI inference service and React dashboard for recorded fleet replay.
+- [x] Build a FastAPI inference service and React dashboard for recorded fleet replay.
 - [ ] Report independent endpoint metrics and per-engine trajectory errors.
 
 ## Data and attribution
