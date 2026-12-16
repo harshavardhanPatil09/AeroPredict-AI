@@ -30,14 +30,20 @@ def recordings(dataset):
         raise ValueError("Dataset checksum mismatch")
     rows = np.loadtxt(path)
     rows = rows[np.isin(rows[:, 0], units)]
+    values, context = normalize(dataset, rows)
+    return {u: (values[rows[:, 0] == u], context[rows[:, 0] == u].astype("float32"))
+            for u in units}
+
+
+def normalize(dataset, rows):
+    folder = EXPERIMENTS / dataset
     multi = dataset in ("FD002", "FD004")
     with np.load(folder / ("regime.npz" if multi else "global.npz")) as s:
         context = (rows[:, 2:5] - s["mu"]) / np.where(s["sd"] < 1e-8, 1, s["sd"])
         groups = ((context[:, None] - s["centers"])**2).sum(2).argmin(1)
         values = (rows[:, 5:] - s["means"][groups]) / s["scales"][groups]
     values = values[:, np.array(sensors)-1].astype("float32")
-    return {u: (values[rows[:, 0] == u], context[rows[:, 0] == u].astype("float32"))
-            for u in units}
+    return values, context.astype('float32')
 
 
 def disturb(values, unit, fault):
@@ -77,7 +83,10 @@ class Replay:
     def inputs(self, unit, fault, cycle=None):
         values, context = self.data[unit]
         readings = disturb(values, unit, fault)
-        t = np.arange(len(values)) if cycle is None else np.array([cycle-1])
+        return self.windows(readings, context, cycle)
+
+    def windows(self, readings, context, cycle=None):
+        t = np.arange(len(readings)) if cycle is None else np.array([cycle-1])
         step = np.arange(self.window)
         if self.calibrated:
             idx = t[:, None] + step - self.window + 1
@@ -92,7 +101,10 @@ class Replay:
     @lru_cache(maxsize=256)
     @torch.no_grad()
     def trajectory(self, unit, fault=0):
-        x, mask, context = self.inputs(unit, fault)
+        return self.predict(*self.inputs(unit, fault))
+
+    @torch.no_grad()
+    def predict(self, x, mask, context):
         if self.calibrated:
             raw = self.model(encode(x, mask), mask).numpy()
             return bounds(raw, self.margin, self.cap).tolist()
@@ -114,6 +126,9 @@ class Replay:
     @lru_cache(maxsize=128)
     def explain(self, unit, cycle, fault):
         x, mask, context = self.inputs(unit, fault, cycle)
+        return self.attribute(x, mask, context)
+
+    def attribute(self, x, mask, context):
         # Keep gaps fixed along the path from standardized zero to observation.
         steps = 256
         alpha = (torch.arange(steps) + .5) / steps

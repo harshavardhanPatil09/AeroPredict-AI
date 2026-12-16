@@ -1,0 +1,16 @@
+export const names: Record<number, string> = {
+  2: "LP compressor temperature",
+  3: "HP compressor temperature",
+  4: "LP turbine temperature",
+  7: "HP compressor pressure",
+  8: "Fan speed",
+  9: "Core speed",
+  11: "Static pressure",
+  12: "Fuel flow ratio",
+  13: "Corrected fan speed",
+  14: "Corrected core speed",
+  15: "Bypass ratio",
+  17: "Bleed enthalpy",
+  20: "HP turbine coolant",
+  21: "LP turbine coolant",
+};

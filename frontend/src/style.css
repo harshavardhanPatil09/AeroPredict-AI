@@ -1080,3 +1080,242 @@ button.reading[aria-pressed="true"] {
     gap: 6px;
   }
 }
+
+nav {
+  gap: 16px;
+  white-space: nowrap;
+}
+nav button {
+  font-size: 13px;
+}
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+  gap: 18px;
+  margin: 18px 0;
+}
+.sheet,
+.brief,
+.pick {
+  padding: 24px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  background: white;
+  min-width: 0;
+}
+.brief {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 80% 30%, #293e60, #111b30 65%);
+  color: white;
+  display: flex;
+  align-items: center;
+  min-height: 244px;
+}
+.brief > div {
+  position: relative;
+}
+.brief small {
+  letter-spacing: 2px;
+  color: #9ec2ff;
+  font-weight: 600;
+  font-size: 11px;
+}
+.brief h2 {
+  font-size: clamp(26px, 3vw, 44px);
+  letter-spacing: -1.5px;
+  margin: 8px 0;
+  color: white;
+}
+.brief p {
+  color: #d2dfef;
+  max-width: 200px;
+  margin-bottom: 20px;
+}
+.brief .btn {
+  color: #14203b;
+  background: white;
+}
+.sheet h2 {
+  font-size: 17px;
+  letter-spacing: -0.35px;
+  font-weight: 600;
+}
+.sheet p,
+.sheet small {
+  font-size: 13px;
+  color: #586680;
+  line-height: 1.6;
+  margin: 6px 0 14px;
+  display: block;
+}
+.band {
+  display: flex;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 20px 0 12px;
+  gap: 2px;
+}
+.lineItem,
+.shortcut,
+.pick,
+.chips,
+.readout {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.lineItem,
+.shortcut {
+  width: 100%;
+  padding: 11px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+}
+.lineItem b,
+.shortcut svg {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.lineItem small,
+.shortcut small {
+  margin: 0;
+  font-weight: 400;
+}
+.lineItem i {
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+}
+.shortcut {
+  font-weight: 550;
+  padding: 16px 0;
+}
+.sheet button:hover,
+.shortcut:hover {
+  color: var(--accent);
+}
+.sheet h3 {
+  font-size: 30px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.filebox {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  border: 1px dashed #8eafe8;
+  background: #f2f7ff;
+  border-radius: 12px;
+  padding: 42px 12px;
+  color: #2455a7;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.filebox input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.filebox:focus-within {
+  outline: 2px solid var(--accent);
+}
+.pick {
+  padding: 12px 18px;
+  flex-wrap: wrap;
+}
+.pick select,
+.chips button {
+  border: 1px solid #dce2ec;
+  border-radius: 8px;
+  background: white;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.pick input {
+  flex: 1;
+  min-width: 105px;
+}
+.chips {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.chips button[aria-pressed="true"] {
+  background: #e8f0ff;
+  color: #144cc7;
+  border-color: #9cbcff;
+}
+.readout {
+  padding: 16px;
+  background: #f4f7fc;
+  border-radius: 12px;
+  justify-content: space-between;
+  color: #536586;
+  margin: 18px 0;
+  font-size: 12px;
+}
+.readout b {
+  display: block;
+  font-size: clamp(15px, 2vw, 24px);
+  color: #14203b;
+}
+.dial {
+  display: grid;
+  gap: 8px;
+  margin: 20px 0;
+}
+.dial input,
+.pick input {
+  accent-color: #2563eb;
+}
+@media (max-width: 1200px) {
+  .top {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px 0 0;
+    gap: 8px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    height: 46px;
+    overflow-x: auto;
+    justify-content: space-between;
+  }
+  nav button {
+    flex: none;
+  }
+}
+@media (max-width: 850px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet,
+  .brief {
+    padding: 18px;
+  }
+  nav {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 520px) {
+  .brief .turbine {
+    width: 54%;
+    right: -20px;
+  }
+  .brief p {
+    max-width: 145px;
+  }
+  .lineItem {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .lineItem small {
+    font-size: 11px;
+  }
+}

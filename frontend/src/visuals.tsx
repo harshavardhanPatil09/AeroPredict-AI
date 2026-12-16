@@ -1,7 +1,15 @@
 import { useEffect, useRef } from "react";
 import Plotly from "plotly.js-basic-dist-min";
 
-export function Trend({ history }: { history: (number | null)[][] }) {
+export function Trend({
+  history,
+  reference,
+  title = "Actual",
+}: {
+  history: (number | null)[][];
+  reference?: number[];
+  title?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -51,6 +59,15 @@ export function Trend({ history }: { history: (number | null)[][] }) {
                 ...trace(2, "Upper", "rgba(37, 99, 235, 0.32)", 0.8),
                 fill: "tonexty",
                 fillcolor: "rgba(37, 99, 235, 0.10)",
+              },
+            ]
+          : []),
+        ...(reference
+          ? [
+              {
+                ...trace(1, title, "#008575", 2),
+                y: reference,
+                line: { color: "#008575", width: 2, dash: "dash" },
               },
             ]
           : []),
@@ -107,19 +124,30 @@ export function Trend({ history }: { history: (number | null)[][] }) {
         },
         yaxis: {
           ...axis,
-          range: [0, Math.max(132, ...history.map((v) => (v[1] ?? 0) * 1.08))],
+          range: [
+            0,
+            Math.max(
+              132,
+              ...(reference ?? []).map((v) => v * 1.08),
+              ...history.map((v) => (v[1] ?? 0) * 1.08),
+            ),
+          ],
           nticks: 7,
         },
       },
       { displayModeBar: false, responsive: true },
     );
-  }, [history]);
+  }, [history, reference, title]);
   return (
     <div
       className="trend"
       ref={ref}
       role="img"
-      aria-label="Predicted remaining cycles and interval over time"
+      aria-label={
+        reference
+          ? "Predicted cycles compared with " + title
+          : "Estimated remaining cycles"
+      }
     />
   );
 }

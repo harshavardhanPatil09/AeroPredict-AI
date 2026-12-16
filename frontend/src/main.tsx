@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  LayoutDashboard,
+  FileUp,
+  ScanLine,
+  FlaskConical,
   Activity,
   ChartNoAxesColumn,
   Layers,
@@ -21,7 +25,13 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import { Trend, Turbine, Signal } from "./visuals";
 
-type Unit = { unit: number; length: number; cycle: number; median: number };
+import { Overview, Upload, Inspect, Lab } from "./workspace";
+export type Unit = {
+  unit: number;
+  length: number;
+  cycle: number;
+  median: number;
+};
 type Fleet = {
   engines: Unit[];
   version: string;
@@ -42,7 +52,7 @@ type Frame = {
   settings: number[];
   fault: number;
 };
-type Snapshot = {
+export type Snapshot = {
   current: Frame;
   history: (number | null)[][];
   readings: (number | null)[][];
@@ -58,23 +68,7 @@ const fmt = (v: number) => v.toFixed(1);
 const status = (v: number) =>
   v <= 30 ? "Priority" : v <= 60 ? "Watch" : "Routine";
 
-const names: Record<number, string> = {
-  2: "LP compressor temperature",
-  3: "HP compressor temperature",
-  4: "LP turbine temperature",
-  7: "HP compressor pressure",
-  8: "Fan speed",
-  9: "Core speed",
-  11: "Static pressure",
-  12: "Fuel flow ratio",
-  13: "Corrected fan speed",
-  14: "Corrected core speed",
-  15: "Bypass ratio",
-  17: "Bleed enthalpy",
-  20: "HP turbine coolant",
-  21: "LP turbine coolant",
-};
-
+import { names } from "./sensors";
 async function api<T>(url: string, method = "GET"): Promise<T> {
   const r = await fetch("/api/" + url, { method });
   if (!r.ok) throw Error("Request failed: " + r.status);
@@ -101,7 +95,15 @@ type Scope = {
   variant: string;
   start?: { unit: number; cycle: number; fault: number };
 };
-const pages = ["Fleet monitor", "Model comparison", "Reports"];
+const pages = [
+  "Fleet monitor",
+  "Models",
+  "Reports",
+  "Overview",
+  "CSV prediction",
+  "Diagnostics",
+  "What-if lab",
+];
 
 function LogoMark() {
   return (
@@ -152,7 +154,7 @@ function Dashboard({
   const [queue, setQueue] = useState(false);
   const calibrated = variant === "quantile";
   const [fleet, setFleet] = useState<Fleet>();
-  const [page, setPage] = useState(scope.page ?? 0);
+  const [page, setPage] = useState(scope.page ?? 3);
   const [snap, setSnap] = useState<Snapshot>();
   const [selection, select] = useState(
     scope.start ?? { unit: 0, cycle: 1, fault: 0 },
@@ -321,7 +323,7 @@ function Dashboard({
     <>
       <header>
         <div className="wrap top">
-          <button className="logo" onClick={() => go(0)}>
+          <button className="logo" onClick={() => go(3)}>
             <span className="logoMark">
               <LogoMark />
             </span>
@@ -329,16 +331,27 @@ function Dashboard({
             <span className="logoTag">{dataset}</span>
           </button>
           <nav>
-            {[Activity, ChartNoAxesColumn, Layers].map((Icon, i) => (
-              <button
-                key={i}
-                className={page === i ? "active" : ""}
-                onClick={() => go(i)}
-              >
-                <Icon size={16} strokeWidth={1.5} />
-                {pages[i]}
-              </button>
-            ))}
+            {[3, 0, 4, 5, 6, 1, 2].map((i) => {
+              const Icon = [
+                Activity,
+                ChartNoAxesColumn,
+                Layers,
+                LayoutDashboard,
+                FileUp,
+                ScanLine,
+                FlaskConical,
+              ][i];
+              return (
+                <button
+                  key={i}
+                  className={page === i ? "active" : ""}
+                  onClick={() => go(i)}
+                >
+                  <Icon size={16} strokeWidth={1.5} />
+                  {pages[i]}
+                </button>
+              );
+            })}
           </nav>
           <div className="mode">
             <span className="modeDot" />
@@ -350,7 +363,7 @@ function Dashboard({
         <div className="heading">
           <div>
             <h1>{pages[page]}</h1>
-            <p>NASA C-MAPSS · {dataset} validation fleet</p>
+            <p>NASA C-MAPSS · {dataset} simulated fleet</p>
           </div>
           {!page && f && (
             <div className="actions">
@@ -405,7 +418,7 @@ function Dashboard({
                 ))}
               </select>
             </label>
-            {!page ? (
+            {page !== 1 ? (
               <label>
                 Model
                 <select
@@ -414,6 +427,7 @@ function Dashboard({
                   onChange={(e) =>
                     change({
                       dataset,
+                      page,
                       variant: e.target.value,
                       start: f
                         ? { unit: f.unit, cycle: f.cycle, fault: f.fault }
@@ -458,6 +472,64 @@ function Dashboard({
               </button>
             )}
           </div>
+        )}
+        {page === 3 && fleet && (
+          <Overview ranked={ranked} open={jump} go={go} />
+        )}
+        {page === 4 && fleet && (
+          <Upload query={query} sensors={fleet.sensors} />
+        )}
+        {(page === 5 || page === 6) && fleet && snap && f && unit && (
+          <>
+            <div className="pick">
+              Engine{" "}
+              <select
+                aria-label="Engine"
+                value={f.unit}
+                onChange={(e) => {
+                  const item = engines.find((u) => u.unit === +e.target.value)!;
+                  select({ unit: item.unit, cycle: item.cycle, fault: 0 });
+                }}
+              >
+                {engines.map((e) => (
+                  <option key={e.unit} value={e.unit}>
+                    {label(e.unit)}
+                  </option>
+                ))}
+              </select>
+              Cycle {f.cycle} / {unit.length}
+              <input
+                type="range"
+                aria-label="Analysis cycle"
+                value={f.cycle}
+                min={1}
+                max={unit.length}
+                onChange={(e) =>
+                  select({
+                    unit: f.unit,
+                    cycle: +e.target.value,
+                    fault: f.fault,
+                  })
+                }
+              />
+            </div>
+            {page === 5 ? (
+              <Inspect
+                snap={snap}
+                length={engines.find(e=>e.unit===f.unit)!.length}
+                sensors={fleet.sensors}
+                cap={fleet.cap}
+                fault={faultName(f.fault)}
+              />
+            ) : (
+              <Lab
+                query={query}
+                unit={f.unit}
+                cycle={f.cycle}
+                sensors={fleet.sensors}
+              />
+            )}
+          </>
         )}
         {!page && queue && fleet && (
           <section className="panel queue">
@@ -919,7 +991,7 @@ function Dashboard({
 
         {page === 2 && (
           <section className="panel tablePanel">
-            <h2>Research downloads</h2>
+            <h2>Performance reports</h2>
             <div className="downloads">
               {Object.entries({
                 experiments: "Optimization report",
@@ -1007,7 +1079,7 @@ function Dashboard({
 
         <footer>
           <Wind size={16} strokeWidth={1.5} /> Simulated engine histories ·
-          Research use only
+          Portfolio demo · No operational use
           <span>{fleet?.version}</span>
         </footer>
       </main>

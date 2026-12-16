@@ -35,6 +35,13 @@ Changes in temperature, pressure and shaft speed can reflect both degradation an
 
 Open [AeroPredict](http://127.0.0.1:8000) after starting the local server. FastAPI serves the built React app and [interactive API documentation](http://127.0.0.1:8000/docs) on the same port. The dashboard opens on 15 FD001 validation engines with the calibrated CNN-GRU. Select FD001 through FD004 to replay the saved capped or full-life hybrid models. Only the calibrated FD001 model displays a prediction interval.
 
+### Try the dashboard
+
+- **Overview** ranks the simulated engines at their individual replay positions. Select an engine to open **Fleet monitor**.
+- **CSV prediction** runs a sample or accepts a UTF-8 file up to 512 KB. Use one engine with 1–500 consecutive cycles starting at 1. The columns must be `unit`, `cycle`, `setting1` through `setting3` and `s1` through `s21` in order. Use raw readings for the chosen dataset. The server processes uploads in memory.
+- **Diagnostics** compares predictions with known remaining life through the selected cycle. The reference uses a 125-cycle cap for capped models. Explore sensor groups and missing readings alongside the chart.
+- **What-if lab** compares clean playback with repeatable noise, random gaps and simultaneous sensor outages over the selected duration. Choose **Reset to clean** to restore the baseline.
+
 ### Start on Windows
 
 From the project root, run the following command in PowerShell after setup. Keep the terminal open. Press Ctrl+C to stop.
@@ -68,7 +75,7 @@ Rebuild after frontend changes. For development, run `npm.cmd --prefix frontend 
 3. Select **AI explanation** to inspect signed Integrated Gradients contributions in cycles. The missing sensor is held unavailable in the reference. Attribution measures model influence, not a cause of failure.
 4. Play, pause, step or seek through the recording. The API caches predictions for independent windows. WebSocket replay reveals one cycle at a time. Engine rows start at illustrative positions in each recording and reset when switching engines.
 5. **Save snapshot** stores a local SQLite record in `artifacts/replays.sqlite3`. **Reports** reopens a saved position with its saved dataset, model selection and fault. Research downloads include experiment results, robustness checks and ablations. **Export CSV** downloads the selected prediction history through the displayed cycle.
-6. **Model comparison** compares clean validation errors for the selected dataset and target. Fault selection only changes the fleet view. The review bands are illustrative UI settings, with priority at 30 cycles or below and watch through 60. They have no operational aviation meaning.
+6. **Models** compares clean validation errors for the selected dataset and target. Fault selection only changes the fleet view. The review bands are illustrative UI settings, with priority at 30 cycles or below and watch through 60. They have no operational aviation meaning.
 7. Open **Review queue** and change capacity to see which simulated engines have the shortest estimated remaining lives at their displayed cycles.
 
 The server is for local research use on loopback. It has no login or public deployment configuration. Restart it after updating model checkpoints.

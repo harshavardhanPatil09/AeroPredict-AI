@@ -73,3 +73,39 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/engines?dataset=FD002&variant=quantile").status_code,422)
         self.assertEqual(self.client.get("/api/research/unknown").status_code,404)
         self.assertIn("attachment",self.client.get("/api/research/seeds").headers["content-disposition"])
+
+class ScenarioTests(unittest.TestCase):
+    client = TestClient(app.app)
+
+    def test_sample_matches_replay(self):
+        for dataset, variant in [('FD001','quantile'), ('FD004','full'), ('FD002','selected')]:
+            params = dict(dataset=dataset, variant=variant)
+            body = self.client.get('/api/sample.csv', params=params).content
+            result = self.client.post('/api/predict', params=params, content=body).json()
+            history = result['history']
+            engine = self.client.get(f"/api/engines/{result['unit']}", params=dict(params, cycle=len(history))).json()
+            for actual, expected in zip(history, engine['history'], strict=True):
+                for a, b in zip(actual, expected, strict=True):
+                    if b is None:
+                        self.assertIsNone(a)
+                    else:
+                        self.assertAlmostEqual(a, b, delta=0.0001)
+            self.assertEqual(len(result['impacts']), 14)
+
+    def test_bad_csv(self):
+        header, row, second = self.client.get('/api/sample.csv').content.splitlines()[:3]
+        for body in [b'',header,header+b'\n'+second,header+b'\n'+row+b'\n'+row,
+                     header+b'\n'+row.rsplit(b',',1)[0]+b',nan', b'x'*524289]:
+            self.assertIn(self.client.post('/api/predict', content=body).status_code, [413,422])
+
+    def test_combined_faults(self):
+        url = '/api/scenario?unit=7&cycle=240&duration=10'
+        clean = self.client.get(url).json()
+        self.assertEqual(clean['original'], [p[1] for p in clean['history']])
+        fault = url+'&offline=4&offline=8&loss=20&noise=0.3'
+        result = self.client.get(fault).json()
+        self.assertEqual(result, self.client.get(fault).json())
+        self.assertGreaterEqual(result['missing'],20)
+        self.assertEqual(clean['history'][:-10], result['history'][:-10])
+        self.assertNotEqual(clean['history'][-1],result['history'][-1])
+        self.assertEqual(self.client.get(url+'&offline=99').status_code,422)

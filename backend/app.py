@@ -7,12 +7,12 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, Query, Request, FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from backend import inference as ai
+from backend import inference as ai, scenarios
 
 app = FastAPI(title="AeroPredict", version="1.0")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
@@ -35,6 +35,30 @@ def validate(model, unit, cycle, fault):
         raise HTTPException(404, "Unknown engine or cycle")
     if fault not in ai.SCENARIOS and fault not in ai.sensors:
         raise HTTPException(422, "Unknown sensor or fault")
+
+
+@app.get("/api/sample.csv")
+def sample_csv(model=Depends(pick)):
+    return Response(scenarios.sample(model), media_type="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename={model.dataset}-sample.csv"})
+
+
+@app.post("/api/predict")
+async def predict_csv(request: Request, model=Depends(pick)):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 512 * 1024:
+            raise HTTPException(413, "CSV must be at most 512 KB.")
+        body.extend(chunk)
+    return await run_in_threadpool(scenarios.upload, model, body)
+
+
+@app.get("/api/scenario")
+def simulate(unit: int, cycle: int, duration: int = Query(30, ge=1),
+             noise: float = Query(0, ge=0, le=1), loss: int = Query(0, ge=0, le=100),
+             offline: list[int] = Query([]), model=Depends(pick)):
+    validate(model, unit, cycle, 0)
+    return scenarios.experiment(model, unit, cycle, noise, loss, offline, duration)
 
 
 @app.get("/api/engines")
