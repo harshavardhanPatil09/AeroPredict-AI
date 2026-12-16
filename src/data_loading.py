@@ -6,7 +6,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from src.config import BASE, CONFIGS, PROCESSED, PROJECT, RAW, SPLITS, dataset
+from src.config import BASE, CONFIGS, EXPERIMENTS, PROCESSED, PROJECT, RAW, SPLITS, dataset
 from src.preprocessing import engine_split, validate
 
 
@@ -50,3 +50,34 @@ def load_processed(name):
     if not np.array_equal(data["capped"], np.minimum(data["rul"], BASE["cap"])):
         raise ValueError(f"Incompatible target cap in FD001 {name}")
     return data
+
+
+def normalize(subset, rows):
+    folder = EXPERIMENTS / subset
+    multi = dataset(subset).multi_condition
+    with np.load(folder / ("regime.npz" if multi else "global.npz")) as s:
+        context = (rows[:, 2:5] - s["mu"]) / np.where(s["sd"] < 1e-8, 1, s["sd"])
+        groups = ((context[:, None] - s["centers"])**2).sum(2).argmin(1)
+        values = (rows[:, 5:] - s["means"][groups]) / s["scales"][groups]
+    values = values[:, np.array(BASE["sensors"])-1].astype("float32")
+    return values, context.astype('float32')
+
+
+@lru_cache(maxsize=4)
+def validation_rows(dataset):
+    expected = engine_split(dataset)
+    folder = EXPERIMENTS / dataset
+    parts = json.loads((folder / "splits.json").read_text())
+    if parts != expected:
+        raise ValueError(f"Saved {dataset} split differs from configuration")
+    units = parts["validation"]
+    rows = load_development(dataset)
+    return {u: rows[rows[:, 0] == u] for u in units}
+
+
+@lru_cache(maxsize=4)
+def recordings(dataset):
+    units = validation_rows(dataset)
+    rows = np.concatenate(list(units.values()))
+    values, context = normalize(dataset, rows)
+    return {u: (values[rows[:, 0] == u], context[rows[:, 0] == u]) for u in units}

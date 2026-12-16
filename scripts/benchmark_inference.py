@@ -6,7 +6,7 @@ import numpy as np
 import psutil
 import torch
 
-from optimize_models import write_csv
+from scripts.optimize_models import write_csv
 from src.checkpoints import load_checkpoint
 from src.evaluation import metrics
 from src.experiment_data import CFG, ROOT, development_files, windows

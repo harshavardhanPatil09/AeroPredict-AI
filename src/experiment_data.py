@@ -14,7 +14,7 @@ from src.config import BASE, CFG, EXPERIMENTS as ROOT, RAW, dataset
 from src.data_loading import load_development as source
 from src.preprocessing import engine_split
 from src.files import prepare_files
-from study_conditions import cluster, nearest
+from src.conditions import cluster, nearest
 
 
 def development_files():

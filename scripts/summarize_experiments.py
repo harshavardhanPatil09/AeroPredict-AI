@@ -7,7 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from benchmark_inference import records
+from scripts.benchmark_inference import records
 from src.experiment_data import CFG, ROOT
 
 

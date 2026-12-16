@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from evaluate_endpoints import OUT, references
+from scripts.evaluate_endpoints import OUT, references
 from src.endpoints import last_windows
 
 

@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 import torch
-from explain_prediction import integrated_gradients
+from scripts.explain_prediction import integrated_gradients
 from src.uncertainty import QuantileGRU, bounds, correction, encode, endpoints, pinball
 
 

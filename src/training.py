@@ -1,8 +1,11 @@
 """Shared training mechanics. Family-specific objectives select the appropriate weights."""
 import copy
 import math
+import json
+from pathlib import Path
 from dataclasses import dataclass
 
+import numpy as np
 import torch
 
 from src.checkpoints import save_checkpoint
@@ -10,7 +13,7 @@ from src.config import BASE, CFG
 from src.model_factory import build_model
 from src.evaluation import metrics
 from src.temporal import VARIANTS
-from src.uncertainty import encode, pinball
+from src.uncertainty import correction, encode, endpoints, load_split, pinball
 
 
 @dataclass
@@ -188,3 +191,28 @@ def fit_model(name, train, validation=None, *, seed=None, epochs=None, checkpoin
             raise ValueError("Hybrid training requires a dataset and parameters")
         return fit_hybrid(subset, params, seed, train, validation, epochs or CFG["epochs"])
     return fit_regressor(name, train, validation, seed=seed, checkpoint=checkpoint, epochs=epochs or 100)
+
+
+def train_calibrated(seed, epochs=None):
+    torch.set_num_threads(2)
+    cfg = dict(BASE, seed=seed)
+
+    train, cal = load_split("train"), load_split("calibration")
+    split = json.loads(Path("data/splits/fd001.json").read_text())
+    ids = sum(split.values(), [])
+    if len(set(ids)) != len(ids):
+        raise ValueError("Overlapping engines")
+    for name, data in [("train", train), ("calibration", cal)]:
+        np.testing.assert_array_equal(np.unique(data["engine"]), split[name])
+        np.testing.assert_array_equal(data["capped"], np.minimum(cfg["cap"], data["rul"]))
+    with np.load("artifacts/scaler.npz") as scaler:
+        np.testing.assert_array_equal(scaler["sensors"], cfg["sensors"])
+    result = fit_model("quantile", train, seed=seed, epochs=epochs)
+    selected = endpoints(cal, cfg["seed"] + 1)
+    with torch.no_grad():
+        x, mask = [torch.from_numpy(cal[k][selected]) for k in ("X", "mask")]
+        pred = result.model(encode(x, mask), mask).numpy()
+    margin = correction(pred, cal["capped"][selected])
+    cfg.update(margin=margin, nominal=.9, calibration_engines=cal["engine"][selected].tolist(),
+               calibration_cycles=cal["cycle"][selected].tolist())
+    return result, cfg

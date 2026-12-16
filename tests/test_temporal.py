@@ -2,7 +2,7 @@ import unittest
 import numpy as np
 import torch
 from src.temporal import TemporalRegressor, VARIANTS
-from study_conditions import cluster, nearest, whitening_matrix
+from src.conditions import cluster, nearest, whitening_matrix
 
 
 class TemporalTests(unittest.TestCase):

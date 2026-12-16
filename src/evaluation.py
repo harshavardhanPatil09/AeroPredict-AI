@@ -48,3 +48,41 @@ def hybrid_metrics(actual, output, cap, *, capped):
     return dict(rmse=full["RMSE"], mae=full["MAE"], bias=full["Bias"],
                 capped_rmse=metrics(limited, point)["RMSE"],
                 raw_coverage=interval["coverage"], raw_width=interval["width"])
+
+
+def validation_scores(model, target, *, detailed=False):
+    """Score the same validation engines and model outputs in both clients."""
+    from src.config import BASE
+    from src.data_loading import recordings, validation_rows
+
+    if target not in ("capped", "full"):
+        raise ValueError("Expected capped or full remaining life")
+    histories = []
+    truth = []
+    if model.hybrid or model.calibrated:
+        for values, context in recordings(model.dataset).values():
+            histories.extend(model.predict(*model.windows(values, context)))
+            truth.extend(range(len(values) - 1, -1, -1))
+    else:
+        # Keep the original baseline batch size and scaler, without using training labels.
+        import torch
+        batches = []
+        for rows in validation_rows(model.dataset).values():
+            x, mask, _ = model.windows(*model.normalize(rows))
+            batches.append((x, mask))
+            truth.extend(range(len(rows) - 1, -1, -1))
+        x, mask = (torch.cat(items) for items in zip(*batches))
+        for values, valid in zip(x.split(256), mask.split(256)):
+            histories.extend(model.predict(values, valid))
+
+    actual = np.asarray(truth)
+    if target == "capped":
+        actual = np.minimum(actual, BASE["cap"])
+    low, estimates, high = zip(*histories)
+    scores = metrics(actual, estimates)
+    if detailed:
+        if model.calibrated and target == "capped":
+            scores.update(interval_metrics(actual, low, high))
+        return dict(model=model.name, dataset=model.dataset, split="validation",
+                    target=target, cycles=len(actual), **scores)
+    return scores

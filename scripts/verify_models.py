@@ -16,7 +16,7 @@ from src.config import BASE, EXPERIMENTS, dataset
 from src.experiment_data import windows
 from src.training import infer, predict_hybrid
 from src.temporal import VARIANTS
-from study_conditions import ROOT, examples, nearest
+from src.conditions import ROOT, examples, nearest
 
 
 def check(path, variant, batch, reference, curve):

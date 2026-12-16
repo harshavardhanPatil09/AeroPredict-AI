@@ -5,7 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import torch
 
-from optimize_models import write_csv
+from scripts.optimize_models import write_csv
 from src.experiment_data import ROOT, CFG, development_files
 from src.experiments import train
 

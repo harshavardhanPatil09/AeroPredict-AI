@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import inference as ai, scenarios
+from src.sensor_csv import MAX_BYTES
 
 app = FastAPI(title="AeroPredict", version="1.0")
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
@@ -20,7 +21,7 @@ DB = Path("artifacts/replays.sqlite3")
 
 
 def pick(dataset: str = "FD001", variant: str = "quantile"):
-    if dataset not in ai.DATASETS or variant not in ("quantile", "selected", "full"):
+    if dataset not in ai.DATASETS or variant not in ai.DASHBOARD_MODELS:
         raise HTTPException(422, "Unknown dataset or model")
     if variant == "quantile" and dataset != "FD001":
         raise HTTPException(422, "Calibration is only available for FD001")
@@ -47,7 +48,7 @@ def sample_csv(model=Depends(pick)):
 async def predict_csv(request: Request, model=Depends(pick)):
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 512 * 1024:
+        if len(body) + len(chunk) > MAX_BYTES:
             raise HTTPException(413, "CSV must be at most 512 KB.")
         body.extend(chunk)
     return await run_in_threadpool(scenarios.upload, model, body)
@@ -89,7 +90,10 @@ def explanation(unit: int, cycle: int, fault: int = 0, model=Depends(pick)):
 def metrics(dataset: str = "FD001", target: str = "capped"):
     if dataset not in ai.DATASETS or target not in ("capped", "full"):
         raise HTTPException(422, "Unknown comparison")
-    return ai.comparisons(dataset, target)
+    try:
+        return ai.comparisons(dataset, target)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(503, "Check the development files and saved checkpoints") from exc
 
 
 @app.get("/api/research/{name}")

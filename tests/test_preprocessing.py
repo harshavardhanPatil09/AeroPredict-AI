@@ -1,4 +1,4 @@
-"""Run after prepare_data.py. Check exported arrays against the original rows."""
+"""Run after pipeline.py prepare. Check exported arrays against the original rows."""
 import json
 import unittest
 from pathlib import Path

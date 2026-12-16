@@ -1,4 +1,4 @@
-"""Run from the AeroPredict folder with python prepare_data.py."""
+"""Run from the AeroPredict folder with python -m scripts.prepare_data."""
 import json
 from pathlib import Path
 import numpy as np
