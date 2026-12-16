@@ -7,9 +7,10 @@ import psutil
 import torch
 
 from optimize_models import write_csv
+from src.checkpoints import load_checkpoint
+from src.evaluation import metrics
 from src.experiment_data import CFG, ROOT, development_files, windows
 from src.experiments import predict
-from src.hybrid import Hybrid
 
 
 def records(name):
@@ -25,22 +26,18 @@ def main():
     for row in records("seeds"):
         subset, seed = row["subset"], int(row["seed"])
         path = ROOT / subset / f"selected_{seed}.pt"
-        saved = torch.load(path, map_location="cpu", weights_only=True)
-        params = saved["parameters"]
-        if saved["seed"] != seed or saved["subset"] != subset:
-            raise ValueError("Wrong model metadata")
-        batch = windows(subset, params, "validation")
-        model = Hybrid(batch[0].size(-1), params, subset in ("FD002", "FD004"))
-        model.load_state_dict(saved["state"])
+        model, meta = load_checkpoint("hybrid", path, subset=subset, seed=seed)
+        batch = windows(subset, meta["parameters"], "validation")
         pred = predict(model, batch)
         error = (pred[:, 0] - batch[3]).double().numpy()
-        np.testing.assert_allclose(np.sqrt(np.mean(error**2)), float(row["rmse"]), rtol=1e-5)
+        np.testing.assert_allclose(metrics(batch[3], pred[:, 0])["RMSE"], float(row["rmse"]), rtol=1e-5)
         if not torch.isfinite(pred).all() or (pred[:, 1:].diff(dim=1) < 0).any():
             raise ValueError("Invalid quantiles")
         for unit in np.unique(batch[4]):
-            e = error[batch[4].numpy() == unit]
-            engines.append(dict(subset=subset, seed=seed, engine=unit, windows=len(e),
-                                mae=np.mean(abs(e)), rmse=np.sqrt(np.mean(e**2)), bias=e.mean()))
+            selected = batch[4] == unit
+            score = metrics(batch[3][selected], pred[selected, 0])
+            engines.append(dict(subset=subset, seed=seed, engine=unit, windows=int(selected.sum()),
+                                mae=score["MAE"], rmse=score["RMSE"], bias=score["Bias"]))
         times = []
         for i in np.linspace(0, len(error)-1, 110, dtype=int):
             args = tuple(x[i:i+1] for x in batch[:3])

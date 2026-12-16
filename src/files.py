@@ -1,16 +1,16 @@
 """Download only missing files. Reject changes to the pinned mirror snapshot."""
 import hashlib
 import json
-from pathlib import Path
+from src.config import PROJECT, RAW
 from urllib.request import urlopen
 
 SOURCE = "https://raw.githubusercontent.com/hankroark/Turbofan-Engine-Degradation/master/CMAPSSData/"
 
 
 def prepare_files(manifest="configs/checksums.json"):
-    folder = Path("data/raw")
+    folder = RAW
     folder.mkdir(parents=True, exist_ok=True)
-    for name, expected in json.loads(Path(manifest).read_text()).items():
+    for name, expected in json.loads((PROJECT / manifest).read_text()).items():
         path = folder / name
         if path.exists():
             content = path.read_bytes()

@@ -6,11 +6,12 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from src.config import BASE
 
 from src.benchmark_plot import plot_endpoints
 from src.endpoints import last_windows, predict_single, predict_multi
 from src.files import prepare_files
-from src.models import metrics
+from src.evaluation import interval_metrics, metrics
 
 OUT = Path("artifacts/benchmark")
 
@@ -60,9 +61,10 @@ def evaluate(subset, count, predictor, cfg, raw, report):
             raise ValueError("Invalid intervals")
         low, _, high = interval.T
         columns.update(lower=low, upper=high)
-        hits = ((low <= capped) & (capped <= high)).sum()
+        interval_score = interval_metrics(capped, low, high)
+        hits = interval_score["hits"]
         report.extend(["", f"Nominal 90% interval for capped RUL: {hits}/{count} covered "
-                       f"({hits/count:.1%}), mean width {(high-low).mean():.2f} cycles.",
+                       f"({hits/count:.1%}), mean width {interval_score['width']:.2f} cycles.",
                        "Calibration used random cycles from complete histories. Test truncation may differ."])
     with (OUT / f"{subset}.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
@@ -72,7 +74,7 @@ def evaluate(subset, count, predictor, cfg, raw, report):
 
 def main():
     torch.set_num_threads(2)
-    cfg = json.loads(Path("configs/fd001.json").read_text())
+    cfg = BASE
     raw = prepare_files()
     prepare_files("configs/fd002_checksums.json")
     prepare_files("configs/test_checksums.json")

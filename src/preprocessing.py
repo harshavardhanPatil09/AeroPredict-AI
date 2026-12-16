@@ -1,6 +1,8 @@
 """Column order is engine, cycle, three settings, then sensors S1 to S21."""
 import numpy as np
 
+from src.config import CFG, SPLITS, dataset
+
 
 def validate(rows, engines=100):
     if rows.ndim != 2 or rows.shape[1] != 26 or not np.isfinite(rows).all():
@@ -13,10 +15,17 @@ def validate(rows, engines=100):
             raise ValueError(f"Duplicate, missing or unordered cycle on engine {unit}")
 
 
+def engine_split(subset, seed=None, *, ordered=True):
+    spec = dataset(subset)
+    rng = np.random.default_rng(CFG["split_seed"] if seed is None else seed)
+    ids = rng.permutation(np.arange(1, spec.engines + 1))
+    groups = np.split(ids, [spec.train, spec.train + spec.validation])
+    return {name: sorted(group.tolist()) if ordered else group.tolist()
+            for name, group in zip(SPLITS, groups)}
+
+
 def split_engines(seed):
-    ids = np.random.default_rng(seed).permutation(np.arange(1, 101))
-    return {"train": sorted(ids[:70].tolist()), "validation": sorted(ids[70:85].tolist()),
-            "calibration": sorted(ids[85:].tolist())}
+    return engine_split("FD001", seed)
 
 
 def fit(train, sensors):

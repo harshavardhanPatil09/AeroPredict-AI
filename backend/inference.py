@@ -8,27 +8,28 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from src.hybrid import Hybrid
-from src.models import metrics
+from src.checkpoints import load_checkpoint
+from src.config import BASE, DATASETS, EXPERIMENTS, dataset as dataset_config
+from src.data_loading import load_development
+from src.preprocessing import engine_split
+from src.evaluation import metrics
 from src.uncertainty import ROOT, bounds, encode, restore
 
 torch.set_num_threads(2)
-EXPERIMENTS = Path("artifacts/experiments")
-DATASETS = ("FD001", "FD002", "FD003", "FD004")
 SCENARIOS = {0: "Clean", -1: "Random loss 10%", -2: "Random loss 30%",
              -3: "10 cycles offline per 50", -4: "Noise (0.2 SD)"}
-sensors = json.loads((ROOT / "calibration.json").read_text())["sensors"]
+sensors = BASE["sensors"]
 
 
 @lru_cache(maxsize=4)
 def recordings(dataset):
+    expected = engine_split(dataset)
     folder = EXPERIMENTS / dataset
-    units = json.loads((folder / "splits.json").read_text())["validation"]
-    path = Path("data/raw") / f"train_{dataset}.txt"
-    expected = json.loads(Path("configs/development_checksums.json").read_text())[path.name]
-    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-        raise ValueError("Dataset checksum mismatch")
-    rows = np.loadtxt(path)
+    parts = json.loads((folder / "splits.json").read_text())
+    if parts != expected:
+        raise ValueError(f"Saved {dataset} split differs from configuration")
+    units = parts["validation"]
+    rows = load_development(dataset)
     rows = rows[np.isin(rows[:, 0], units)]
     values, context = normalize(dataset, rows)
     return {u: (values[rows[:, 0] == u], context[rows[:, 0] == u].astype("float32"))
@@ -37,7 +38,7 @@ def recordings(dataset):
 
 def normalize(dataset, rows):
     folder = EXPERIMENTS / dataset
-    multi = dataset in ("FD002", "FD004")
+    multi = dataset_config(dataset).multi_condition
     with np.load(folder / ("regime.npz" if multi else "global.npz")) as s:
         context = (rows[:, 2:5] - s["mu"]) / np.where(s["sd"] < 1e-8, 1, s["sd"])
         groups = ((context[:, None] - s["centers"])**2).sum(2).argmin(1)
@@ -65,19 +66,19 @@ class Replay:
         self.dataset, self.variant = dataset, variant
         self.data = recordings(dataset)
         self.calibrated = variant == "quantile"
-        self.cap = None if variant == "full" else 125
+        self.cap = None if variant == "full" else BASE["cap"]
         if self.calibrated:
             self.model, meta = restore()
             self.window, self.margin = meta["window"], meta["margin"]
             path = ROOT / "quantiles.pt"
         else:
             path = EXPERIMENTS / dataset / f"{variant}_42.pt"
-            saved = torch.load(path, map_location="cpu", weights_only=True)
-            p = saved["parameters"]
+            self.model, meta = load_checkpoint("hybrid", path, subset=dataset, seed=42)
+            p = meta["parameters"]
+            if (p["capped"] != (self.cap is not None) or p["all_sensors"]
+                    or (dataset_config(dataset).multi_condition and not p["regime"])):
+                raise ValueError("Hybrid target or scaling differs from dashboard settings")
             self.window = p["window"]
-            self.model = Hybrid(len(sensors), p, dataset in ("FD002", "FD004"))
-            self.model.load_state_dict(saved["state"])
-            self.model.eval()
         self.version = f"{variant}-" + hashlib.sha256(path.read_bytes()).hexdigest()[:10]
 
     def inputs(self, unit, fault, cycle=None):
@@ -153,7 +154,7 @@ def comparisons(dataset="FD001", target="capped"):
     records = recordings(dataset)
     y = np.concatenate([np.arange(len(x)-1, -1, -1) for x, _ in records.values()])
     if target == "capped":
-        y = np.minimum(y, 125)
+        y = np.minimum(y, BASE["cap"])
     if dataset == "FD001":
         with Path("artifacts/predictions.csv").open() as f:
             rows = list(csv.DictReader(f))

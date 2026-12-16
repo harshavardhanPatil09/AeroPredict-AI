@@ -1,5 +1,4 @@
 """FD001 quantile regression and engine-level calibration."""
-import json
 import math
 from pathlib import Path
 
@@ -7,12 +6,10 @@ import numpy as np
 import torch
 from torch import nn
 
+from src.checkpoints import load_checkpoint
+from src.data_loading import load_processed as load_split
+
 ROOT = Path("artifacts/reliability")
-
-
-def load_split(name):
-    with np.load(f"data/processed/{name}.npz") as file:
-        return dict(file)
 
 
 def encode(x, mask, missing=None):
@@ -78,7 +75,4 @@ def bounds(pred, margin, cap):
 
 
 def restore():
-    meta = json.loads((ROOT / "calibration.json").read_text())
-    model = QuantileGRU(len(meta["sensors"]), meta["cap"])
-    model.load_state_dict(torch.load(ROOT / "quantiles.pt", map_location="cpu", weights_only=True))
-    return model.eval(), meta
+    return load_checkpoint("quantile", ROOT / "quantiles.pt")

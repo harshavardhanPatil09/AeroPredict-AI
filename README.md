@@ -301,7 +301,61 @@ Run these commands in PowerShell from the full project folder with the local env
 .\.venv\Scripts\python.exe -B verify_models.py
 ```
 
-The verifier reloads three FD001 temporal models and all three FD002 models, including the original global baseline. It compares their predictions with the saved CSV files and checks the best validation scores. To evaluate all five FD001 models, including XGBoost and LSTM, run `.\.venv\Scripts\python.exe -B evaluate_models.py`. This refreshes the FD001 reports.
+The verifier checks 59 saved models without retraining or replacing reference reports. It compares individual predictions for five FD001 baselines, three FD002 scaling variants and the calibrated FD001 model. For the 50 hybrid experiments it checks the validation window count, RMSE, MAE, bias, capped RMSE, raw interval coverage and mean width against the saved experiment tables. The absolute tolerance for each metric is 0.0001.
+
+Run both checks before and after changing the pipeline. Keep the original reports as references during this comparison. Running `evaluate_models.py` regenerates the FD001 predictions and would replace a reference.
+
+### Evaluation and checkpoints
+
+[Evaluation](src/evaluation.py) accepts matching, finite, one-dimensional arrays. Bias is predicted life minus actual life. The PHM score sums asymmetric penalties over the supplied cycles. Interval coverage is a fraction from zero to one and includes both boundaries. Hybrid reports separate full-life RMSE from capped RMSE and measure interval coverage against the training target.
+
+[Checkpoint handling](src/checkpoints.py) uses `save_checkpoint` and `load_checkpoint` for training, evaluation and replay. Loaders return an inference-ready model and metadata. Use a separate output folder when trying a new model. Publishing a checkpoint replaces the destination after the temporary file is written.
+
+```python
+from src.checkpoints import load_checkpoint
+from src.config import EXPERIMENTS
+
+model, metadata = load_checkpoint(
+    "hybrid", EXPERIMENTS / "FD004/selected_42.pt", subset="FD004", seed=42
+)
+print(metadata["parameters"]["window"])
+```
+
+Existing PyTorch state dictionaries and XGBoost JSON files remain readable. New hybrid checkpoints record sensor order. New quantile checkpoints include calibration in the weights file and also export a readable `calibration.json`. Older quantile checkpoints require that JSON file beside the weights.
+
+### Pipeline map
+
+The training scripts and dashboard share configuration, data loading and model creation. Run commands from the repository root.
+
+- [Configuration](src/config.py) reads [fd001.json](configs/fd001.json) for the baseline window, sensor order, target cap and seed. [optimization.json](configs/optimization.json) defines the hybrid settings and each dataset's training, validation and calibration engine counts followed by the training stride. The split seeds must agree.
+- [Data loading](src/data_loading.py) provides `load_development("FD002")` for raw development histories and `load_processed("validation")` for prepared FD001 windows. The first checks the pinned file hash and returns a cached, read-only array. Filter by engine split before fitting. The second checks the scaler's sensor order, shapes, engine membership and capped targets. Official test labels stay in the separate endpoint evaluation path.
+- [Engine splitting](src/preprocessing.py) uses the same seeded permutation across consumers. The original FD002 scaling study retains permutation order. Other workflows use sorted engine IDs. Restart the application after changing settings or replacing data to clear cached histories.
+
+### Model creation and training
+
+[build_model](src/model_factory.py) constructs networks for training and checkpoint replay. [fit_model](src/training.py) returns a trained model, its metric history, the metric name and a one-based selected epoch or boosting round. The existing training scripts still save to their original locations. Use the following example for an in-memory run that leaves the dashboard checkpoints untouched.
+
+```python
+from src.datasets import load, tensors
+from src.training import fit_model
+
+train = tensors(load("train"))
+validation = tensors(load("validation"))
+result = fit_model("gru", train, validation, seed=42, epochs=2)
+print(result.metric, result.history, result.selected_epoch)
+```
+
+LSTM, GRU, CNN-GRU and attention models accept tensor batches and use validation RMSE for early stopping. XGBoost accepts prepared dictionaries and uses its native boosting loop. Hybrid models accept experiment windows, a subset and parameters, with selection based on full-life RMSE for both targets. Quantile training uses only the training dictionary and retains the final epoch. The uncertainty script then calibrates on separate engines.
+
+| Model family | Training entry point | Data and model code |
+|---|---|---|
+| FD001 XGBoost and LSTM | `train_models.py` | `src/datasets.py`, `src/models.py` |
+| FD001 temporal networks | `train_temporal.py` | `src/datasets.py`, `src/temporal.py` |
+| FD002 scaling variants | `study_conditions.py` | Operating settings and scaling in the training script, network in `src/temporal.py` |
+| FD001 calibrated intervals | `train_uncertainty.py` | `src/uncertainty.py` |
+| FD001–FD004 hybrids | `run_experiments.py`, `optimize_models.py` | `src/experiment_data.py`, `src/experiments.py`, `src/hybrid.py` |
+
+The dashboard uses `backend/inference.py` for replay and `backend/scenarios.py` for CSV uploads and what-if inputs. Preserve the model-specific sensor order, normalization, padding, missing-value handling, target cap and calibration settings when sharing preprocessing code.
 
 <details>
 <summary>Implementation guide for the full project workspace</summary>
@@ -315,7 +369,7 @@ Run the following commands from the project root.
 | `train_temporal.py` | Train GRU and both CNN-GRU variants |
 | `evaluate_models.py` | Reload saved FD001 models and export predictions, charts and metrics |
 | `study_conditions.py` | Train all three FD002 scaling variants |
-| `verify_models.py` | Replay six temporal checkpoints and verify saved predictions |
+| `verify_models.py` | Verify saved predictions, calibrated intervals and hybrid validation metrics |
 
 ```powershell
 python -m venv .venv

@@ -6,13 +6,14 @@ import numpy as np
 from fastapi import HTTPException
 
 from backend import inference as ai
+from src.data_loading import load_development
 
 COLUMNS = ["unit", "cycle", "setting1", "setting2", "setting3",
            *(f"s{i}" for i in range(1, 22))]
 
 
 def sample(model):
-    rows = np.loadtxt(ai.Path("data/raw") / f"train_{model.dataset}.txt")
+    rows = load_development(model.dataset)
     unit = next(iter(model.data))
     stream = io.StringIO()
     stream.write(",".join(COLUMNS) + "\n")

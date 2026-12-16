@@ -7,6 +7,7 @@ import torch
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from src.evaluation import interval_metrics, metrics
 from src.uncertainty import ROOT, bounds, encode, endpoints, load_split, restore
 
 
@@ -31,9 +32,9 @@ def scenarios(data, meta):
 
 def summarize(y, pred):
     low, median, high = pred.T
-    error = median - y
-    return [np.sqrt(np.mean(error**2)), np.abs(error).mean(),
-            100*np.mean((low <= y) & (y <= high)), (high-low).mean()]
+    scores = metrics(y, median)
+    interval = interval_metrics(y, low, high)
+    return [scores["RMSE"], scores["MAE"], 100*interval["coverage"], interval["width"]]
 
 
 def main():

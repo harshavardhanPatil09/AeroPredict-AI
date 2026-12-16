@@ -3,10 +3,12 @@ import json
 from pathlib import Path
 import numpy as np
 import torch
+from src.checkpoints import load_checkpoint
+from src.data_loading import load_development
+from src.config import BASE
 from src.files import prepare_files
-from src.preprocessing import validate, windows
-from src.temporal import TemporalRegressor
-from src.models import metrics
+from src.preprocessing import engine_split, windows
+from src.evaluation import metrics
 from train_temporal import fit, infer
 
 ROOT = Path("artifacts/operating_conditions")
@@ -50,13 +52,11 @@ def whitening_matrix(training_values):
 def main(reuse=False):
     torch.set_num_threads(2)
     ROOT.mkdir(exist_ok=True, parents=True)
-    cfg = json.loads(Path("configs/fd001.json").read_text())
-    raw = prepare_files("configs/fd002_checksums.json")
-    data = np.loadtxt(raw / "train_FD002.txt")
-    validate(data, 260)
-    ids = np.random.default_rng(cfg["seed"]).permutation(np.arange(1, 261))
-    train, val, calibration = np.split(ids, [182, 221])
-    splits = dict(train=train.tolist(), validation=val.tolist(), calibration=calibration.tolist())
+    cfg = BASE
+    prepare_files("configs/fd002_checksums.json")
+    data = load_development("FD002")
+    splits = engine_split("FD002", ordered=False)
+    train, calibration = splits["train"], splits["calibration"]
     (ROOT / "splits.json").write_text(json.dumps(splits))
     data = data[~np.isin(data[:, 0], calibration)]
     training = np.isin(data[:, 0], train)
@@ -103,8 +103,7 @@ def main(reuse=False):
             dev = examples(scaled[training], cfg, 5)
             curve = fit("attention", dev, valid, path, cfg["seed"], epochs=20)
             (ROOT / f"{name}.json").write_text(json.dumps(curve))
-        model = TemporalRegressor(len(channels), "attention", 3)
-        model.load_state_dict(torch.load(path, weights_only=True))
+        model, _ = load_checkpoint("attention", path, len(channels), context_size=3)
         pred = infer(model, valid[:-1])
         actual = valid[-1].numpy()
         scores = metrics(actual, pred)

@@ -2,14 +2,11 @@ from pathlib import Path
 import numpy as np
 import torch
 import xgboost as xgb
+
+from src.data_loading import load_processed as load
 from src.models import features
 
 OUT = Path("artifacts/models")
-
-
-def load(name):
-    with np.load(f"data/processed/{name}.npz") as data:
-        return dict(data)
 
 
 def matrix(data):
@@ -24,6 +21,3 @@ def tensors(data):
 def predict(model, x, mask):
     model.eval()
     return torch.cat([model(a, b) for a, b in zip(x.split(256), mask.split(256))]).numpy()
-
-
-

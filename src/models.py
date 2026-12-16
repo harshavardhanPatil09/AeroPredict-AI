@@ -3,6 +3,8 @@ import numpy as np
 import torch
 from torch import nn
 
+from src.evaluation import metrics  # Compatibility for existing imports.
+
 
 def features(x, mask):
     """Per channel: latest reading, mean, variance, slope and last change."""
@@ -35,10 +37,3 @@ class LifeEstimator(nn.Module):
         hidden, _ = self.first(sequence)
         hidden, _ = self.second(self.dropout(hidden))
         return self.head(hidden[batch, length - 1]).flatten()
-
-
-def metrics(actual, predicted):
-    error = np.asarray(predicted, dtype=float) - actual
-    return {"RMSE": float(np.sqrt(np.mean(error**2))),
-            "MAE": float(np.abs(error).mean()), "Bias": float(error.mean()),
-            "PHM": float(np.expm1(np.where(error < 0, -error / 13, error / 10)).sum())}

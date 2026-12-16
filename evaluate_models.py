@@ -3,31 +3,28 @@ import csv
 import json
 import numpy as np
 import torch
-import xgboost as xgb
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from src.checkpoints import load_checkpoint
 from src.datasets import OUT, load, matrix, tensors, predict
-from src.models import LifeEstimator, metrics
-from src.temporal import TemporalRegressor, VARIANTS
+from src.evaluation import metrics
+from src.temporal import VARIANTS
 
 
 def evaluate():
     torch.set_num_threads(4)
     val = load("validation")
     x, mask, _ = tensors(val)
-    model = LifeEstimator(x.shape[-1])
-    model.load_state_dict(torch.load(OUT / "lstm.pt", weights_only=True, map_location="cpu"))
-    tree = xgb.Booster({"nthread": 4})
-    tree.load_model(OUT / "xgboost.json")
+    model, _ = load_checkpoint("lstm", OUT / "lstm.pt", x.shape[-1])
+    tree, _ = load_checkpoint("xgboost", OUT / "xgboost.json")
     predictions = {"XGBoost": tree.predict(matrix(val)).clip(0), "LSTM": predict(model, x, mask)}
     history = json.loads((OUT / "history.json").read_text())
     temporal = OUT / "temporal_history.json"
     if temporal.exists():
         history.update(json.loads(temporal.read_text()))
         for name, variant in VARIANTS.items():
-            network = TemporalRegressor(x.shape[-1], variant)
-            network.load_state_dict(torch.load(OUT / f"{variant}.pt", weights_only=True))
+            network, _ = load_checkpoint(variant, OUT / f"{variant}.pt", x.shape[-1])
             predictions[name] = predict(network, x, mask)
             score = metrics(val["capped"], predictions[name])["RMSE"]
             if not np.isclose(score, min(history[name]), atol=1e-4):

@@ -5,9 +5,10 @@ import numpy as np
 import torch
 import xgboost as xgb
 
-from src.models import LifeEstimator, features
+from src.checkpoints import load_checkpoint
+from src.models import features
 from src.preprocessing import validate
-from src.temporal import TemporalRegressor, VARIANTS
+from src.temporal import VARIANTS
 from src.uncertainty import bounds, encode, restore
 
 MODELS = Path("artifacts/models")
@@ -23,11 +24,6 @@ def last_windows(rows, count, window):
     return batch, batch[:, :, 1] > 0
 
 
-def checkpoint(model, path):
-    model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
-    return model.eval()
-
-
 @torch.no_grad()
 def predict_single(batch, mask, cfg):
     with np.load("artifacts/scaler.npz") as scale:
@@ -37,14 +33,13 @@ def predict_single(batch, mask, cfg):
     x = torch.from_numpy(values.astype("float32"))
     m = torch.from_numpy(mask)
     channels = x.shape[-1]
-    tree = xgb.Booster({"nthread": 2})
-    tree.load_model(MODELS / "xgboost.json")
+    tree, _ = load_checkpoint("xgboost", MODELS / "xgboost.json", threads=2)
     matrix = xgb.DMatrix(features(x.numpy(), mask), nthread=2)
     results = {"XGBoost": tree.predict(matrix).clip(0)}
-    lstm = checkpoint(LifeEstimator(channels), MODELS / "lstm.pt")
+    lstm, _ = load_checkpoint("lstm", MODELS / "lstm.pt", channels)
     results["LSTM"] = lstm(x, m).numpy()
     for name, variant in VARIANTS.items():
-        model = checkpoint(TemporalRegressor(channels, variant), MODELS / f"{variant}.pt")
+        model, _ = load_checkpoint(variant, MODELS / f"{variant}.pt", channels)
         results[name] = model(x, m).numpy()
     model, meta = restore()
     for key in ("sensors", "window", "cap"):
@@ -72,8 +67,8 @@ def predict_multi(batch, mask, cfg):
             if name == "whitened":
                 values = values @ s["zca"]
         values[~mask] = 0
-        net = TemporalRegressor(values.shape[-1], "attention", 3)
-        model = checkpoint(net, CONDITIONS / f"{name}.pt")
+        model, _ = load_checkpoint("attention", CONDITIONS / f"{name}.pt",
+                                   values.shape[-1], context_size=3)
         results[name] = model(torch.tensor(values, dtype=torch.float32), torch.from_numpy(mask),
                               torch.tensor(settings[:, -1], dtype=torch.float32)).numpy()
     return results, None

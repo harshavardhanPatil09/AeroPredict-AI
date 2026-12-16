@@ -2,16 +2,17 @@
 import json
 from pathlib import Path
 import numpy as np
+from src.data_loading import load_development
+from src.config import BASE
 from src.files import prepare_files
 from src.preprocessing import validate, split_engines, fit, windows
 from src.report import report
 
 
 def main():
-    config = json.loads(Path("configs/fd001.json").read_text())
+    config = BASE
     raw = prepare_files()
-    dev = np.loadtxt(raw / "train_FD001.txt")
-    validate(dev)
+    dev = load_development("FD001")
     validate(np.loadtxt(raw / "test_FD001.txt"))
     labels = np.loadtxt(raw / "RUL_FD001.txt")
     if labels.shape != (100,) or not np.isfinite(labels).all() or (labels < 0).any():

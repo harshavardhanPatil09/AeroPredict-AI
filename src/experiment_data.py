@@ -10,18 +10,16 @@ from urllib.request import urlopen
 import numpy as np
 import torch
 
-from src.preprocessing import validate
+from src.config import BASE, CFG, EXPERIMENTS as ROOT, RAW, dataset
+from src.data_loading import load_development as source
+from src.preprocessing import engine_split
 from src.files import prepare_files
 from study_conditions import cluster, nearest
-
-ROOT = Path("artifacts/experiments")
-CFG = json.loads(Path("configs/optimization.json").read_text())
-BASE = json.loads(Path("configs/fd001.json").read_text())
 
 
 def development_files():
     """Extract only the two additional training tables from NASA on fresh setups."""
-    folder = Path("data/raw")
+    folder = RAW
     folder.mkdir(parents=True, exist_ok=True)
     missing = [folder / f"train_{s}.txt" for s in ("FD003", "FD004")
                if not (folder / f"train_{s}.txt").exists()]
@@ -38,23 +36,13 @@ def development_files():
 
 
 def partition(subset):
-    n, v, c, _ = CFG["subsets"][subset]
-    ids = np.random.default_rng(CFG["split_seed"]).permutation(np.arange(1, n+v+c+1))
-    parts = {name: sorted(group.tolist()) for name, group in zip(
-        ("train", "validation", "calibration"), np.split(ids, [n, n+v]))}
+    parts = engine_split(subset)
     original = {"FD001": "data/splits/fd001.json", "FD002": "artifacts/operating_conditions/splits.json"}
     if subset in original:
         saved = json.loads(Path(original[subset]).read_text())
         if parts != {name: sorted(values) for name, values in saved.items()}:
             raise ValueError("Original split mismatch")
     return parts
-
-
-@lru_cache(maxsize=4)
-def source(subset):
-    rows = np.loadtxt(f"data/raw/train_{subset}.txt")
-    validate(rows, sum(CFG["subsets"][subset][:3]))
-    return rows
 
 
 @lru_cache(maxsize=8)
@@ -74,7 +62,7 @@ def prepare(subset, regime=True):
     mu = data[fit, 2:5].mean(0)
     sd = data[fit, 2:5].std(0)
     data[:, 2:5] = (data[:, 2:5] - mu) / np.where(sd < 1e-8, 1, sd)
-    multi = subset in ("FD002", "FD004") and regime
+    multi = dataset(subset).multi_condition and regime
     centers = cluster(data[fit, 2:5]) if multi else np.zeros((1, 3))
     labels = nearest(data[:, 2:5], centers)
     groups = [data[fit & (labels == i), 5:] for i in range(len(centers))]
@@ -97,7 +85,7 @@ def windows(subset, params, group):
     if group not in ("train", "validation"):
         raise ValueError("Only training and validation engines are available in this study")
     data, parts = prepare(subset, params["regime"])
-    stride = CFG["subsets"][subset][-1] if group == "train" else 1
+    stride = dataset(subset).stride if group == "train" else 1
     size = params["window"]
     channels = np.arange(21) if params["all_sensors"] else np.array(BASE["sensors"]) - 1
     chunks = []
