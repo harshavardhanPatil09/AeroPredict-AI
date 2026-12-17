@@ -1,117 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, FileUp, ChevronRight } from "lucide-react";
-import { Turbine, Trend, Signal } from "./visuals";
-import type { Unit, Snapshot } from "./main";
+import { ArrowUpRight, FileUp } from "lucide-react";
+import { Trend, Signal } from "./visuals";
+import type { Snapshot } from "./main";
 import { names } from "./sensors";
 
 const id = (v: number) => "ENG-" + String(v).padStart(3, "0");
 const fixed = (x: number) => x.toFixed(2);
 const signed = (x: number) => (x > 0 ? "+" : "") + fixed(x);
-
-export function Overview({
-  ranked,
-  open,
-  go,
-}: {
-  ranked: Unit[];
-  open: (u: number, c: number) => void;
-  go: (p: number) => void;
-}) {
-  const counts = [
-    ranked.filter((e) => e.median <= 30).length,
-    ranked.filter((e) => e.median > 30 && e.median <= 60).length,
-    ranked.filter((e) => e.median > 60).length,
-  ];
-  const colors = ["#da4758", "#e79a26", "#139570"];
-  const pct = (n: number) => (100 * n) / ranked.length + "%";
-
-  return (
-    <div className="desk">
-      <section className="brief">
-        <Turbine
-          playing={false}
-          speed={1}
-          fanSpeed={null}
-          coreTemp={null}
-          fault={0}
-          status="Routine"
-        />
-        <div>
-          <small>FLEET SNAPSHOT</small>
-          <h2>{ranked.length} engines</h2>
-          <p>
-            Average estimated life ·{" "}
-            {fixed(ranked.reduce((s, e) => s + e.median, 0) / ranked.length)}{" "}
-            cycles
-          </p>
-          <button className="btn" onClick={() => go(0)}>
-            Open fleet monitor <ArrowUpRight size={16} />
-          </button>
-        </div>
-      </section>
-      <section className="sheet">
-        <h2>Review status</h2>
-        <div className="band">
-          {counts.map((c, i) => (
-            <div key={i} style={{ width: pct(c), background: colors[i] }} />
-          ))}
-        </div>
-        {["Priority", "Watch", "Routine"].map((k, i) => (
-          <div className="lineItem" key={k}>
-            <i style={{ background: colors[i] }} />
-            {k}
-            <small>{["≤ 30", "31–60", "> 60"][i]} cycles</small>
-            <b>{counts[i]}</b>
-          </div>
-        ))}
-      </section>
-      <section className="sheet">
-        <h2>Shortest estimated life</h2>
-        <p>Choose an engine to inspect its replay.</p>
-        {ranked.slice(0, 5).map((e) => (
-          <button
-            key={e.unit}
-            className="lineItem"
-            onClick={() => open(e.unit, e.cycle)}
-          >
-            <strong>{id(e.unit)}</strong>
-            <small>Cycle {e.cycle}</small>
-            <b>{fixed(e.median)} cycles</b>
-            <ChevronRight size={15} />
-          </button>
-        ))}
-      </section>
-      <section className="sheet">
-        <h2>Explore the model</h2>
-        {[
-          [4, "Predict from CSV", "Try a sample or your own sensor readings"],
-          [
-            5,
-            "Inspect diagnostics",
-            "Compare estimates with historical outcomes",
-          ],
-          [
-            6,
-            "Run a what-if scenario",
-            "Combine outages, noise and missing data",
-          ],
-        ].map(([p, t, d]) => (
-          <button className="shortcut" key={p} onClick={() => go(Number(p))}>
-            <span>
-              {t}
-              <small>{d}</small>
-            </span>
-            <ArrowUpRight size={17} />
-          </button>
-        ))}
-        <p>
-          Simulated histories at individual replay positions. Review bands are
-          illustrative.
-        </p>
-      </section>
-    </div>
-  );
-}
 
 type Result = {
   history: Snapshot["history"];
@@ -198,7 +93,7 @@ export function Upload({
           {busy ? "Predicting…" : "Generate prediction"}
         </button>
         {error && (
-          <p role="alert" style={{ color: "#bc3144" }}>
+          <p role="alert" style={{ color: "var(--priority)" }}>
             {error}
           </p>
         )}
@@ -311,8 +206,8 @@ export function Inspect({
           </span>
         </div>
         <p>
-          <strong style={{ color: "#008575" }}>– – Actual</strong>　
-          <strong style={{ color: "#2563eb" }}>━ Predicted</strong>
+          <strong style={{ color: "var(--actual)" }}>– – Actual</strong>　
+          <strong style={{ color: "var(--accent)" }}>━ Predicted</strong>
           {cap && snap.current.low !== null ? " · 90% band" : ""}
         </p>
         <Trend history={snap.history} reference={actual} />
@@ -508,8 +403,8 @@ export function Lab({
               </span>
             </div>
             <p>
-              <strong style={{ color: "#008575" }}>– – Original</strong>　
-              <strong style={{ color: "#2563eb" }}>━ Simulated</strong> · cycles
+              <strong style={{ color: "var(--actual)" }}>– – Original</strong>　
+              <strong style={{ color: "var(--accent)" }}>━ Simulated</strong> · cycles
             </p>
             <Trend
               history={result.history}

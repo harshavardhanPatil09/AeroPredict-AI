@@ -1,0 +1,130 @@
+.overview {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.overview > :is(.fleetDesk, p, .error) { grid-column: 1 / -1; }
+.overview .toolbar { margin: 0; gap: 16px; }
+.overview .toolbar select { min-height: 40px; font-size: 14px; }
+.fleetDesk {
+  display: grid;
+  grid-template-columns: minmax(332px, 32%) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  align-self: start;
+}
+.fleetDesk .sheet { padding: 20px; border-radius: 12px; }
+.fleetDesk h2 { font-size: 18px; line-height: 24px; margin: 0; }
+.ranking { grid-row: span 2; display: flex; flex-direction: column; }
+.ovTitle, .bandKey, .fleetMean, .plotKey, .ovReplay, .comparison {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ovTitle > button, .ovReplay button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; }
+.distribution { display: flex; overflow: hidden; border-radius: 6px; margin: 20px 0 16px; }
+.distribution span { text-align: center; line-height: 28px; font-size: 13px; font-weight: 600; color: white; }
+.distribution span { color: #111827; }
+.bandKey { padding-bottom: 20px; border-bottom: 1px solid var(--hairline); font-size: 13px; }
+.bandKey span, .rankGrid strong, .findEngine, .expandRank, .plotKey span, .engineFocus button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ranking i { width: 10px; height: 10px; border-radius: 50%; }
+.findEngine {
+  margin: 20px 0 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  padding: 0 12px;
+  color: var(--text-muted);
+}
+.findEngine input { height: 40px; width: 100%; min-width: 0; color: var(--text); }
+.findEngine:focus-within { border-color: var(--accent); }
+.findEngine input:focus-visible { outline: none; }
+.rankGrid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 48px 1fr;
+  align-items: center;
+  text-align: left;
+  font-size: 14px;
+  padding: 0 8px;
+  height: 60px;
+  border-bottom: 1px solid var(--hairline);
+}
+.rankGrid > :nth-child(2) { text-align: center; }
+.rankGrid > :last-child { text-align: right; }
+.rankGrid strong { font-weight: 600; }
+.rankLabels { color: var(--text-secondary); font-size: 13px; height: 44px; }
+.rankRows { max-height: 300px; overflow-y: auto; }
+.fleetDesk .rankGrid[aria-pressed=true] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+  border-radius: 4px;
+}
+.rankGrid:focus-visible { outline-offset: -2px; }
+.expandRank { color: var(--accent); padding: 12px 0; margin: 12px 0; font-weight: 500; }
+.fleetMean { border-top: 1px solid var(--hairline); padding-top: 16px; margin-top: auto; color: var(--text-secondary); font-size: 13px; }
+.engineFocus {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bay-bg);
+  color: var(--bay-text);
+  padding: 24px 28px;
+  font-size: 15px;
+}
+.engineFocus .turbine { right: 0; width: 58%; height: 100%; top: 0; opacity: 1; }
+.engineFocus > div { position: relative; width: fit-content; }
+.engineFocus button { font-size: clamp(28px, 2.6vw, 36px); font-weight: 600; line-height: 1.2; }
+.engineFocus button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.engineFocus strong { display: block; font-weight: 500; margin: 4px 0 16px; }
+.engineFocus [data-review="Priority"] { color: #ff9188; }
+.engineFocus [data-review="Watch"] { color: var(--watch-dark); }
+.engineFocus [data-review="Routine"] { color: var(--routine-dark); }
+.estimate { font-size: 20px; }
+.estimate b { font-size: 48px; font-weight: 600; line-height: 1.24; margin-right: 4px; }
+.estimateDetail { margin-top: 8px; font-size: 14px; }
+.lifePlot .ovTitle span { color: var(--text-secondary); white-space: nowrap; }
+.comparison { justify-content: start; gap: 0; margin: 16px 0 8px; }
+.comparison span + span { padding-left: 20px; margin-left: 20px; border-left: 1px solid var(--hairline-strong); }
+.comparison b { margin-left: 4px; font-weight: 600; }
+.plotNote { font-size: 12px; color: var(--text-secondary); }
+.plotNote button { color: var(--accent); }
+.lifePlot .trend { height: clamp(196px, 26vh, 300px); }
+.plotKey { justify-content: flex-start; gap: 20px; font-size: 12px; flex-wrap: wrap; }
+.plotKey span::before { content: ""; width: 24px; border-top: 2px dashed var(--actual); }
+.plotKey span:nth-child(2)::before { border-top: 2px solid var(--accent); }
+.plotKey span:nth-child(3)::before { border: 0; height: 12px; background: var(--band-fill); border-radius: 2px; }
+.ovReplay { border-top: 1px solid var(--hairline); margin-top: 16px; padding-top: 8px; color: var(--accent); }
+.ovReplay input { width: 100%; accent-color: var(--accent); }
+.overviewLoading { min-height: 640px; grid-row: span 2; }
+@media (max-width: 1000px) {
+  .overview { display: block; }
+  .overview .toolbar { margin-bottom: 16px; }
+  .fleetDesk { grid-template-columns: minmax(0, 1fr); }
+  .engineFocus { grid-row: 1; }
+  .lifePlot { grid-row: 2; }
+  .ranking { grid-row: 3; }
+  .overviewLoading { grid-row: 1 / 3; }
+}
+@media (max-width: 640px) {
+  .overview .toolbar { gap: 8px; }
+  .overview .toolbar label { display: grid; gap: 4px; }
+  .overview .toolbar select { font-size: 12px; }
+  .fleetDesk .sheet, .engineFocus { padding: 16px; }
+  .engineFocus .turbine { width: 48%; right: -3%; }
+  .engineFocus { font-size: 13px; }
+  .estimate b { font-size: 36px; }
+  .estimateDetail, .bandKey, .rankGrid { font-size: 12px; }
+  .lifePlot .ovTitle { flex-wrap: wrap; font-size: 12px; }
+  .comparison span + span { padding-left: 12px; margin-left: 12px; }
+  .comparison b { display: block; margin: 0; }
+  .plotKey { gap: 8px; font-size: 11px; }
+  .plotKey span { gap: 4px; }
+  .plotKey span::before { width: 16px; }
+  .ranking i { width: 8px; height: 8px; }
+}

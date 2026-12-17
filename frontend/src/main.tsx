@@ -16,16 +16,18 @@ import {
   RotateCcw,
   Search,
   ChevronRight,
-  Wind,
+  Moon,
+  Sun,
   SlidersHorizontal,
   Check,
   ArrowUpRight,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
-import { Trend, Turbine, Signal } from "./visuals";
+import { Trend, Turbine, Signal, DarkMode } from "./visuals";
 
-import { Overview, Upload, Inspect, Lab } from "./workspace";
+import { Upload, Inspect, Lab } from "./workspace";
+import { Overview } from "./Overview";
 export type Unit = {
   unit: number;
   length: number;
@@ -127,21 +129,44 @@ function LogoMark() {
 }
 
 function App() {
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem("aeropredict.theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("aeropredict.theme", dark ? "dark" : "light");
+    } catch {
+      // The toggle still works when browser storage is disabled.
+    }
+  }, [dark]);
   const [scope, setScope] = useState<Scope>({
     dataset: "FD001",
     variant: "quantile",
   });
   return (
-    <Dashboard key={JSON.stringify(scope)} scope={scope} change={setScope} />
+    <DarkMode.Provider value={dark}>
+      <div className="appShell" data-theme={dark ? "dark" : "light"}>
+        <Dashboard key={JSON.stringify(scope)} scope={scope} change={setScope}
+          dark={dark} toggleTheme={() => setDark(value => !value)} />
+      </div>
+    </DarkMode.Provider>
   );
 }
 
 function Dashboard({
+  dark,
+  toggleTheme,
   scope,
   change,
 }: {
   scope: Scope;
   change: (s: Scope) => void;
+  dark: boolean;
+  toggleTheme: () => void;
 }) {
   const { dataset, variant } = scope;
   const query = "dataset=" + dataset + "&variant=" + variant;
@@ -188,7 +213,9 @@ function Dashboard({
       .then((data) => {
         if (!active) return;
         setFleet(data);
-        const first = data.engines[0];
+        const first = page === 3
+          ? data.engines.reduce((a, b) => a.median <= b.median ? a : b)
+          : data.engines[0];
         select(
           scope.start ?? { unit: first.unit, cycle: first.cycle, fault: 0 },
         );
@@ -353,17 +380,26 @@ function Dashboard({
               );
             })}
           </nav>
-          <div className="mode">
-            <span className="modeDot" />
-            Simulation
+          <div className="headerTools">
+            <button className="themeToggle" type="button" aria-label="Dark mode"
+              aria-pressed={dark} title={dark ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={toggleTheme}>
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+            <div className="mode">
+              <span className="modeDot" />
+              Simulation
+            </div>
           </div>
         </div>
       </header>
-      <main className="wrap">
+      <main className={page === 3 ? "wrap overview" : "wrap"}>
         <div className="heading">
           <div>
-            <h1>{pages[page]}</h1>
-            <p>NASA C-MAPSS · {dataset} simulated fleet</p>
+            <h1>{page === 3 ? "Fleet overview" : pages[page]}</h1>
+            <p>NASA C-MAPSS · {page === 3 && fleet
+              ? fleet.engines.length + " simulated engines"
+              : dataset + " simulated fleet"}</p>
           </div>
           {!page && f && (
             <div className="actions">
@@ -456,7 +492,7 @@ function Dashboard({
                 </select>
               </label>
             )}
-            {fleet && (
+            {fleet && page !== 3 && (
               <span className="summary">
                 {fleet.engines.length} engines ·{" "}
                 {fleet.windows.toLocaleString()} cycles
@@ -474,7 +510,23 @@ function Dashboard({
           </div>
         )}
         {page === 3 && fleet && (
-          <Overview ranked={ranked} open={jump} go={go} />
+          <Overview
+            ranked={ranked} cap={fleet.cap} snap={snap} playing={playing}
+            speed={speed} fanSpeed={fanSpeed} coreTemp={coreTemp}
+            pending={pending} cursor={selection.cycle}
+            toggle={() => play(!playing)} monitor={() => go(0)}
+            choose={(item) => {
+              play(false);
+              setSnap(undefined);
+              setPending(true);
+              select({ unit: item.unit, cycle: item.cycle, fault: 0 });
+            }}
+            seek={(cycle) => {
+              play(false);
+              setPending(true);
+              select({ ...selection, cycle });
+            }}
+          />
         )}
         {page === 4 && fleet && (
           <Upload query={query} sensors={fleet.sensors} />
@@ -1076,12 +1128,6 @@ function Dashboard({
             )}
           </section>
         )}
-
-        <footer>
-          <Wind size={16} strokeWidth={1.5} /> Simulated engine histories ·
-          Portfolio demo · No operational use
-          <span>{fleet?.version}</span>
-        </footer>
       </main>
     </>
   );

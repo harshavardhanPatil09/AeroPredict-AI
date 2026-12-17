@@ -41,7 +41,7 @@ Open [AeroPredict](http://127.0.0.1:8000) after starting the local server. FastA
 
 ### Try the dashboard
 
-- **Overview** ranks the simulated engines at their individual replay positions. Select an engine to open **Fleet monitor**.
+- **Overview** ranks the simulated engines at their individual replay positions. Search or select an engine to compare predicted and actual life, then play or scrub through its history. Select the engine ID above the estimate to open **Fleet monitor**.
 - **CSV prediction** runs a sample or accepts a UTF-8 file up to 512 KB. Use one engine with 1–500 consecutive cycles starting at 1. The columns must be `unit`, `cycle`, `setting1` through `setting3` and `s1` through `s21` in order. Use raw readings for the chosen dataset. The server processes uploads in memory.
 - **Diagnostics** compares predictions with known remaining life through the selected cycle. The reference uses a 125-cycle cap for capped models. Explore sensor groups and missing readings alongside the chart.
 - **What-if lab** compares clean playback with repeatable noise, random gaps and simultaneous sensor outages over the selected duration. Choose **Reset to clean** to restore the baseline.

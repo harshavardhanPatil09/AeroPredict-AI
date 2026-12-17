@@ -1,5 +1,23 @@
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import Plotly from "plotly.js-basic-dist-min";
+
+export const DarkMode = createContext(false);
+
+function usePlotColors() {
+  const dark = useContext(DarkMode);
+  return dark ? night : day;
+}
+
+const day = {
+  text: "#6b7487", grid: "#eaecef", zero: "#c9d3e6", actual: "#008575",
+  prediction: "#2563eb", band: "rgba(37,99,235,0.10)", edge: "rgba(37,99,235,0.32)",
+  surface: "#ffffff",
+};
+const night = {
+  text: "#b4c1d4", grid: "#303e53", zero: "#53637b", actual: "#51d6be",
+  prediction: "#83b4ff", band: "rgba(131,180,255,0.18)", edge: "rgba(131,180,255,0.45)",
+  surface: "#161f2e",
+};
 
 export function Trend({
   history,
@@ -10,6 +28,7 @@ export function Trend({
   reference?: number[];
   title?: string;
 }) {
+  const colors = usePlotColors();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -43,43 +62,43 @@ export function Trend({
       fixedrange: true,
       zeroline: false,
       tickfont: {
-        color: "#6b7487",
+        color: colors.text,
         size: 11,
         family: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       },
-      gridcolor: "rgba(17, 24, 39, 0.06)",
+      gridcolor: colors.grid,
     };
     Plotly.react(
       ref.current,
       [
         ...(interval
           ? [
-              trace(0, "Lower", "rgba(37, 99, 235, 0.32)", 0.8),
+              trace(0, "Lower", colors.edge, 0.8),
               {
-                ...trace(2, "Upper", "rgba(37, 99, 235, 0.32)", 0.8),
+                ...trace(2, "Upper", colors.edge, 0.8),
                 fill: "tonexty",
-                fillcolor: "rgba(37, 99, 235, 0.10)",
+                fillcolor: colors.band,
               },
             ]
           : []),
         ...(reference
           ? [
               {
-                ...trace(1, title, "#008575", 2),
+                ...trace(1, title, colors.actual, 2),
                 y: reference,
-                line: { color: "#008575", width: 2, dash: "dash" },
+                line: { color: colors.actual, width: 2, dash: "dash" },
               },
             ]
           : []),
-        trace(1, interval ? "Median" : "Estimate", "#2563eb", 2.2),
+        trace(1, interval ? "Median" : "Estimate", colors.prediction, 2.2),
         {
           x: [history.length],
           y: [history.at(-1)![1]],
           mode: "markers",
           marker: {
             size: 9,
-            color: "#2563eb",
-            line: { color: "#ffffff", width: 2 },
+            color: colors.prediction,
+            line: { color: colors.surface, width: 2 },
           },
           hoverinfo: "skip",
         },
@@ -91,7 +110,7 @@ export function Trend({
         hovermode: "x unified",
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-        font: { family: "Inter Variable, sans-serif", size: 11 },
+        font: { family: "Inter Variable, sans-serif", size: 11, color: colors.text },
         shapes: [
           {
             type: "line",
@@ -118,7 +137,7 @@ export function Trend({
           showgrid: false,
           title: {
             text: "Observed cycle",
-            font: { size: 11, color: "#6b7487" },
+            font: { size: 11, color: colors.text },
             standoff: 8,
           },
         },
@@ -137,7 +156,7 @@ export function Trend({
       },
       { displayModeBar: false, responsive: true },
     );
-  }, [history, reference, title]);
+  }, [history, reference, title, colors]);
   return (
     <div
       className="trend"
@@ -415,6 +434,7 @@ export function Signal({
   values: (number | null)[];
   name: string;
 }) {
+  const colors = usePlotColors();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -436,7 +456,7 @@ export function Signal({
           x: values.map((_, i) => i + 1),
           y: values,
           mode: "lines+markers",
-          line: { color: "#2563eb", width: 1.6 },
+          line: { color: colors.prediction, width: 1.6 },
           marker: { size: 3 },
           connectgaps: false,
           hovertemplate: name + " · cycle %{x}<br>%{y:.2f} SD<extra></extra>",
@@ -463,12 +483,12 @@ export function Signal({
           title: { text: "Observed cycle", standoff: 7 },
           showgrid: false,
         },
-        yaxis: { gridcolor: "#edf1fa", zerolinecolor: "#c9d3e6" },
-        font: { family: "Inter Variable", size: 11, color: "#657387" },
+        yaxis: { gridcolor: colors.grid, zerolinecolor: colors.zero },
+        font: { family: "Inter Variable", size: 11, color: colors.text },
       },
       { displayModeBar: false, responsive: true },
     );
-  }, [values, name]);
+  }, [values, name, colors]);
   return (
     <div
       ref={ref}

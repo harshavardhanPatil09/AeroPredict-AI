@@ -110,8 +110,7 @@ nav button,
 .keys,
 .tabs,
 .fault,
-.reading,
-footer {
+.reading {
   display: flex;
   align-items: center;
 }
@@ -223,7 +222,6 @@ h2 {
 
 p,
 .fleetTitle span,
-footer,
 .legend,
 .keys {
   color: var(--text-muted);
@@ -743,18 +741,7 @@ aside {
   color: var(--text-muted);
 }
 
-footer {
-  gap: 8px;
-  margin: 24px 0;
-  padding: 16px 0;
-  border-top: 1px solid var(--hairline);
-}
 
-footer span {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: 11px;
-}
 
 .tablePanel {
   padding: 24px;
@@ -923,12 +910,6 @@ td button {
   .tablePanel {
     padding: 16px;
   }
-  footer {
-    flex-wrap: wrap;
-  }
-  footer span {
-    margin-left: 0;
-  }
   .chart {
     padding: 16px;
   }
@@ -1095,46 +1076,12 @@ nav button {
   margin: 18px 0;
 }
 .sheet,
-.brief,
 .pick {
   padding: 24px;
   border: 1px solid var(--hairline);
   border-radius: 16px;
-  background: white;
+  background: var(--card);
   min-width: 0;
-}
-.brief {
-  position: relative;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 80% 30%, #293e60, #111b30 65%);
-  color: white;
-  display: flex;
-  align-items: center;
-  min-height: 244px;
-}
-.brief > div {
-  position: relative;
-}
-.brief small {
-  letter-spacing: 2px;
-  color: #9ec2ff;
-  font-weight: 600;
-  font-size: 11px;
-}
-.brief h2 {
-  font-size: clamp(26px, 3vw, 44px);
-  letter-spacing: -1.5px;
-  margin: 8px 0;
-  color: white;
-}
-.brief p {
-  color: #d2dfef;
-  max-width: 200px;
-  margin-bottom: 20px;
-}
-.brief .btn {
-  color: #14203b;
-  background: white;
 }
 .sheet h2 {
   font-size: 17px;
@@ -1148,14 +1095,6 @@ nav button {
   line-height: 1.6;
   margin: 6px 0 14px;
   display: block;
-}
-.band {
-  display: flex;
-  height: 12px;
-  border-radius: 6px;
-  overflow: hidden;
-  margin: 20px 0 12px;
-  gap: 2px;
 }
 .lineItem,
 .shortcut,
@@ -1230,9 +1169,9 @@ nav button {
 }
 .pick select,
 .chips button {
-  border: 1px solid #dce2ec;
+  border: 1px solid var(--hairline-strong);
   border-radius: 8px;
-  background: white;
+  background: var(--card);
   padding: 7px 10px;
   font-size: 13px;
 }
@@ -1295,8 +1234,7 @@ nav button {
   .desk {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sheet,
-  .brief {
+  .sheet {
     padding: 18px;
   }
   nav {
@@ -1304,13 +1242,6 @@ nav button {
   }
 }
 @media (max-width: 520px) {
-  .brief .turbine {
-    width: 54%;
-    right: -20px;
-  }
-  .brief p {
-    max-width: 145px;
-  }
   .lineItem {
     font-size: 12px;
     gap: 7px;
@@ -1318,4 +1249,70 @@ nav button {
   .lineItem small {
     font-size: 11px;
   }
+}
+.appShell {
+  --actual: #008575;
+  --band-fill: #d7e4fd;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  padding-bottom: 24px;
+}
+.appShell[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1420;
+  --card: #161f2e;
+  --raised: #222f43;
+  --hairline: rgba(186, 208, 242, .13);
+  --hairline-strong: rgba(186, 208, 242, .25);
+  --text: #eef3fa;
+  --text-secondary: #c4d0e2;
+  --text-muted: #a3b4cb;
+  --accent: #83b4ff;
+  --accent-hover: #a9ccff;
+  --accent-soft: rgba(96, 155, 255, .16);
+  --actual: #51d6be;
+  --band-fill: #344f78;
+  --routine: #4cc38a;
+  --watch: #efb452;
+  --priority: #ff8385;
+}
+.headerTools, .themeToggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.headerTools { margin-left: auto; }
+.themeToggle {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--text-secondary);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--card);
+}
+.themeToggle:hover { background: var(--raised); color: var(--accent); }
+[data-theme="dark"] :is(.queueList button, .readout, .logoMark) { background: var(--raised); }
+[data-theme="dark"] :is(.sheet p, .sheet small, .readout) { color: var(--text-secondary); }
+[data-theme="dark"] .readout b { color: var(--text); }
+[data-theme="dark"] :is(.filebox, .chips button[aria-pressed="true"]) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+[data-theme="dark"] :is(.play, .btnPrimary) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0d1420;
+}
+[data-theme="dark"] :is(.play, .btnPrimary):hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+[data-theme="dark"] .engineFocus { box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+[data-theme="dark"] .engineList { scrollbar-color: var(--hairline-strong) transparent; }
+@media (max-width: 400px) {
+  .headerTools { gap: 8px; }
+  .logoTag { display: none; }
 }
