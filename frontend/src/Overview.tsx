@@ -7,7 +7,7 @@ import "./overview.css";
 const label = (n: number) => "ENG-" + String(n).padStart(3, "0");
 const bands = ["Priority", "Watch", "Routine"];
 const band = (v: number) => v <= 30 ? 0 : v <= 60 ? 1 : 2;
-const colors = ["#da4758", "#efaa32", "#139570"];
+const colors = ["#da4758", "var(--highlight, #efaa32)", "#139570"];
 
 type Props = {
   ranked: Unit[];

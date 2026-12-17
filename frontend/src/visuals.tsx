@@ -9,9 +9,9 @@ function usePlotColors() {
 }
 
 const day = {
-  text: "#6b7487", grid: "#eaecef", zero: "#c9d3e6", actual: "#008575",
-  prediction: "#2563eb", band: "rgba(37,99,235,0.10)", edge: "rgba(37,99,235,0.32)",
-  surface: "#ffffff",
+  text: "#59647a", grid: "#e8e3d9", zero: "#c9c2b7", actual: "#ae4808",
+  prediction: "#185adb", band: "rgba(24,90,219,0.10)", edge: "rgba(24,90,219,0.32)",
+  surface: "#fffcf6",
 };
 const night = {
   text: "#b4c1d4", grid: "#303e53", zero: "#53637b", actual: "#51d6be",

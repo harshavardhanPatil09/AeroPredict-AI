@@ -1316,3 +1316,77 @@ nav button {
   .headerTools { gap: 8px; }
   .logoTag { display: none; }
 }
+
+/* Light theme: cream surfaces, cobalt navigation and telemetry, orange highlights. */
+[data-theme="light"] {
+  --bg: #f5f1e8;
+  --card: #fffcf6;
+  --raised: #eee8dc;
+  --text: #102647;
+  --text-secondary: #394962;
+  --text-muted: #59647a;
+  --accent: #185adb;
+  --accent-hover: #1045ae;
+  --accent-soft: rgb(24 90 219 / 9%);
+  --highlight: #ff8a3d;
+  --bay-bg: var(--accent);
+  --bay-text: #fffdf8;
+  --bay-secondary: #f5f1e8;
+  --bay-muted: #e3ebff;
+  --bay-hairline: rgb(255 255 255 / 26%);
+  --actual: #ae4808;
+  --band-fill: #d3def6;
+  --watch: var(--highlight);
+}
+[data-theme="light"] header {
+  background: var(--accent);
+  --text: #fffdf8;
+  --text-secondary: #f5f1e8;
+  --text-muted: #f5f1e8;
+  --raised: rgb(10 40 113 / 32%);
+  --hairline: rgb(255 255 255 / 24%);
+  --hairline-strong: rgb(255 255 255 / 42%);
+}
+[data-theme="light"] .logoMark { background: var(--bg); color: var(--accent); }
+[data-theme="light"] header .active { border-color: var(--highlight) !important; }
+[data-theme="light"] .themeToggle { background: transparent; }
+[data-theme="light"] .themeToggle:hover { background: var(--raised); color: white; }
+[data-theme="light"] :is(header, .engineFocus) :focus-visible { outline-color: white; }
+[data-theme="light"] .modeDot { background: #82f8c0; }
+[data-theme="light"] :is(.hero, .engineFocus) {
+  background: linear-gradient(105deg, var(--accent) 40%, #103f9d);
+}
+[data-theme="light"] .engineFocus [data-review],
+[data-theme="light"] .hero .badge {
+  color: white;
+  background: #103c99;
+  border-radius: 4px;
+  width: fit-content;
+  padding: 2px 8px;
+}
+[data-theme="light"] .engineFocus [data-review="Priority"],
+[data-theme="light"] .hero .badge.Priority {
+  color: var(--text);
+  background: var(--highlight);
+}
+[data-theme="light"] :is(.btnPrimary, .play) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+[data-theme="light"] :is(.btnPrimary, .play):hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+[data-theme="light"] :is(.queueList button, .readout) { background: var(--bg); }
+[data-theme="light"] :is(.filebox, .chips button[aria-pressed="true"]) {
+  color: var(--accent-hover);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+[data-theme="light"] .rankGrid[aria-pressed="true"] {
+  background: #ffead8;
+  box-shadow: inset 3px 0 var(--highlight);
+}
+[data-theme="light"] .ovReplay button { background: var(--highlight); color: var(--text); }
+[data-theme="light"] .ovReplay button:hover { background: #ff9e60; }
