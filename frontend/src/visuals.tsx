@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useState, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import Plotly from "plotly.js-basic-dist-min";
 
 export const DarkMode = createContext(false);
@@ -64,7 +64,7 @@ export function Trend({
       tickfont: {
         color: colors.text,
         size: 11,
-        family: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        family: "IBM Plex Mono, ui-monospace, monospace",
       },
       gridcolor: colors.grid,
     };
@@ -110,7 +110,7 @@ export function Trend({
         hovermode: "x unified",
         paper_bgcolor: "transparent",
         plot_bgcolor: "transparent",
-        font: { family: "Inter Variable, sans-serif", size: 11, color: colors.text },
+        font: { family: "IBM Plex Sans Variable, sans-serif", size: 11, color: colors.text },
         shapes: [
           {
             type: "line",
@@ -189,6 +189,38 @@ const faultStation = (fault: number) => {
   return "";
 };
 
+type Engine = Awaited<ReturnType<typeof import("./engine").createEngine>>;
+
+// Overview and Fleet Monitor are mutually exclusive. Move one live WebGL
+// canvas between them and share any load already in progress.
+let engine: Engine | undefined;
+let loading: Promise<Engine> | undefined;
+const motion = { angle: 0, velocity: 26 };
+
+function loadEngine() {
+  if (loading) return loading;
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "display:block;width:100%;height:100%;filter:drop-shadow(0 4px 4px rgba(8,18,36,.32))";
+  const controller = new AbortController();
+  canvas.addEventListener("webglcontextlost", () => {
+    controller.abort();
+    if (engine?.canvas === canvas) engine = undefined;
+  }, {once:true});
+  loading = import("./engine")
+    .then(module => module.createEngine(canvas, controller.signal))
+    .then(instance => {
+      if (controller.signal.aborted) throw Error("WebGL context lost");
+      engine = instance;
+      return instance;
+    })
+    .catch(error => {
+      controller.abort();
+      throw error;
+    })
+    .finally(() => { loading = undefined; });
+  return loading;
+}
+
 export function Turbine({
   playing,
   speed,
@@ -197,17 +229,21 @@ export function Turbine({
   fault,
   status,
 }: TurbineProps) {
+  const host = useRef<HTMLSpanElement>(null);
+  const draw = useRef<Engine["draw"] | null>(null);
+  const [failed, setFailed] = useState(false);
   const rotorRef = useRef<SVGGElement>(null);
   const flowRef = useRef<SVGGElement>(null);
-  const angleRef = useRef(0);
+
   const flowOffsetRef = useRef(0);
-  const velocityRef = useRef(26);
+
 
   // Target angular velocity (deg/sec) driven by playback state & standardized S8 fan speed
   const s8Factor =
     fanSpeed !== null ? Math.max(0.75, Math.min(1.45, 1 + fanSpeed * 0.14)) : 1;
+  // Compress visual speed at fast replay rates to limit backward blade aliasing.
   const targetVelocity =
-    fault === 8 ? 14 : playing ? 145 * speed * s8Factor : 28 * s8Factor;
+    fault === 8 ? 14 : playing ? 145 * Math.sqrt(speed) * s8Factor : 28 * s8Factor;
 
   const targetRef = useRef(targetVelocity);
   targetRef.current = targetVelocity;
@@ -216,19 +252,24 @@ export function Turbine({
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.max(0, Math.min(0.2, (now - last) / 1000));
       last = now;
-      // Smooth spool-up / spool-down inertia
-      velocityRef.current +=
-        (targetRef.current - velocityRef.current) * Math.min(1, dt * 4.5);
-      angleRef.current = (angleRef.current + velocityRef.current * dt) % 360;
-      flowOffsetRef.current =
-        (flowOffsetRef.current - velocityRef.current * 0.28 * dt) % 36;
+      // Integrate the exponential response exactly. The rotor coasts down
+      // more slowly than it accelerates, independent of the display refresh rate.
+      const target = targetRef.current;
+      const previous = motion.velocity;
+      const tau = target > previous ? 0.52 : 0.85;
+      const next = target + (previous - target) * Math.exp(-dt / tau);
+      const travel = target * dt + (previous - next) * tau;
+      motion.velocity = next;
+      motion.angle = (motion.angle + travel) % 360;
+      flowOffsetRef.current = (flowOffsetRef.current - travel * 0.28) % 36;
 
+      draw.current?.(motion.angle, ...indicators.current, dt);
       if (rotorRef.current) {
         rotorRef.current.setAttribute(
           "transform",
-          `rotate(${angleRef.current.toFixed(2)})`,
+          `rotate(${motion.angle.toFixed(2)})`,
         );
       }
       if (flowRef.current) {
@@ -255,8 +296,46 @@ export function Turbine({
       ? Math.max(0.18, Math.min(0.55, 0.28 + coreTemp * 0.08))
       : 0.25;
 
+  const indicators = useRef<[string, string, number]>([station, coreHeat, heatOpacity]);
+  indicators.current = [station, coreHeat, heatOpacity];
+
+  useLayoutEffect(() => {
+    const element = host.current!;
+    let disposed = false;
+    let mounted: Engine | undefined;
+    const fallback = () => {
+      draw.current = null;
+      mounted?.canvas.remove();
+      setFailed(true);
+    };
+    const attach = (instance: Engine) => {
+      if (disposed) return;
+      mounted = instance;
+      instance.attach(element);
+      instance.canvas.addEventListener("webglcontextlost", fallback);
+      instance.draw(motion.angle, ...indicators.current, 0);
+      draw.current = instance.draw;
+    };
+    if (engine) attach(engine);
+    else loadEngine().then(attach).catch(error => {
+      if (!disposed) {
+        console.warn("Using fallback engine", error);
+        fallback();
+      }
+    });
+    return () => {
+      disposed = true;
+      draw.current = null;
+      mounted?.canvas.removeEventListener("webglcontextlost", fallback);
+      mounted?.canvas.remove();
+    };
+  }, []);
+
   return (
-    <svg viewBox="0 0 460 230" aria-hidden="true" className="turbine">
+    <span aria-hidden="true" className="turbine" style={{pointerEvents:"none"}}>
+      <span ref={host} style={{display:"block",width:"100%",height:"100%"}} />
+      {failed && <svg viewBox="0 0 460 230" style={{position:"absolute", inset:0,width:"100%",height:"100%"}}>
+
       <defs>
         <linearGradient id="casing" x2="0" y2="1">
           <stop stopColor="#94a3b8" />
@@ -392,38 +471,8 @@ export function Turbine({
         </g>
       </g>
 
-      {/* Station callouts */}
-      <g
-        fontFamily="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        fontSize="9.5"
-        fill="rgba(226,232,240,0.62)"
-      >
-        <text
-          x="108"
-          y="218"
-          textAnchor="middle"
-          fill={station === "fan" ? "#f87171" : undefined}
-        >
-          N1 FAN
-        </text>
-        <text
-          x="232"
-          y="214"
-          textAnchor="middle"
-          fill={station === "hpc" || station === "lpc" ? "#f87171" : undefined}
-        >
-          HPC
-        </text>
-        <text
-          x="336"
-          y="198"
-          textAnchor="middle"
-          fill={station === "lpt" || station === "core" ? "#f87171" : undefined}
-        >
-          HPT / LPT
-        </text>
-      </g>
-    </svg>
+      </svg>}
+    </span>
   );
 }
 
@@ -484,7 +533,7 @@ export function Signal({
           showgrid: false,
         },
         yaxis: { gridcolor: colors.grid, zerolinecolor: colors.zero },
-        font: { family: "Inter Variable", size: 11, color: colors.text },
+        font: { family: "IBM Plex Sans Variable", size: 11, color: colors.text },
       },
       { displayModeBar: false, responsive: true },
     );

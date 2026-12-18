@@ -29,11 +29,11 @@
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mono:
-    "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo,
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo,
     Consolas, monospace;
 
   font-family:
-    "Inter Variable",
+    "IBM Plex Sans Variable",
     system-ui,
     -apple-system,
     sans-serif;
@@ -208,7 +208,7 @@ nav button:hover,
 h1 {
   font-size: 28px;
   line-height: 1.15;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--text);
 }
@@ -491,7 +491,7 @@ aside {
 }
 
 .value span {
-  font-family: "Inter Variable", system-ui, sans-serif;
+  font-family: "IBM Plex Sans Variable", system-ui, sans-serif;
   font-size: 14px;
   color: var(--bay-muted);
   font-weight: 400;
@@ -735,10 +735,13 @@ aside {
   border-radius: 3px;
 }
 
-.note {
-  margin: 16px 0 4px;
-  font-size: 12px;
-  color: var(--text-muted);
+.turbine canvas {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.turbine canvas:active {
+  cursor: grabbing;
 }
 
 
@@ -781,7 +784,7 @@ td {
 
 td:first-child,
 th:first-child {
-  font-family: "Inter Variable", system-ui, sans-serif;
+  font-family: "IBM Plex Sans Variable", system-ui, sans-serif;
   text-align: left;
   font-weight: 500;
 }
@@ -887,7 +890,6 @@ td button {
     padding: 20px;
   }
   .turbine {
-    opacity: 0.45;
     width: 50%;
     right: -4%;
   }
@@ -921,7 +923,6 @@ td button {
 @media (max-width: 555px) {
   .turbine {
     width: 45%;
-    opacity: 0.38;
   }
   .interval {
     flex-wrap: wrap;
@@ -1085,7 +1086,7 @@ nav button {
 }
 .sheet h2 {
   font-size: 17px;
-  letter-spacing: -0.35px;
+  letter-spacing: normal;
   font-weight: 600;
 }
 .sheet p,

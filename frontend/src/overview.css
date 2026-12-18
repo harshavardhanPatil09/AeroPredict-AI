@@ -57,7 +57,7 @@
 }
 .rankGrid > :nth-child(2) { text-align: center; }
 .rankGrid > :last-child { text-align: right; }
-.rankGrid strong { font-weight: 600; }
+.rankGrid strong { font-family: var(--mono); font-weight: 500; }
 .rankLabels { color: var(--text-secondary); font-size: 13px; height: 44px; }
 .rankRows { max-height: 300px; overflow-y: auto; }
 .fleetDesk .rankGrid[aria-pressed=true] {
@@ -79,7 +79,7 @@
 }
 .engineFocus .turbine { right: 0; width: 58%; height: 100%; top: 0; opacity: 1; }
 .engineFocus > div { position: relative; width: fit-content; }
-.engineFocus button { font-size: clamp(28px, 2.6vw, 36px); font-weight: 600; line-height: 1.2; }
+.engineFocus button { font-family: var(--mono); font-size: clamp(28px, 2.6vw, 36px); font-weight: 600; line-height: 1.2; }
 .engineFocus button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .engineFocus strong { display: block; font-weight: 500; margin: 4px 0 16px; }
 .engineFocus [data-review="Priority"] { color: #ff9188; }

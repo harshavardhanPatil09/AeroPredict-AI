@@ -22,7 +22,10 @@ import {
   Check,
   ArrowUpRight,
 } from "lucide-react";
-import "@fontsource-variable/inter";
+import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./style.css";
 import { Trend, Turbine, Signal, DarkMode } from "./visuals";
 
@@ -977,17 +980,7 @@ function Dashboard({
                   </div>
                 </div>
 
-                <p className="note">
-                  {f.fault
-                    ? faultName(f.fault) + " applied to this replay. "
-                    : ""}
-                  {calibrated
-                    ? "Nominal intervals apply to capped RUL."
-                    : "Experimental seed 42. Missing readings use the training mean."}{" "}
-                  Sensor contributions describe model behavior. Review bands are
-                  illustrative: priority ≤30, watch ≤60, routine above 60
-                  cycles.
-                </p>
+
               </section>
             ) : (
               <p>Loading prediction…</p>
