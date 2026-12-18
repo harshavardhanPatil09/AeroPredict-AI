@@ -4,6 +4,13 @@
 
 AeroPredict replays simulated engines from all four NASA C-MAPSS datasets. You can rotate a 3D turbofan, compare predictions with actual remaining life, upload a sensor history and test what happens when readings go missing. A React dashboard and a Python CLI share the same prediction pipeline.
 
+![ENG-007 rotating through a full turn in the 3D viewer while the fan spins](docs/demos/engine-rotation.gif)
+
+Drag the engine to inspect it from any angle. Double-click to reset the view. [Watch playback, engine switching and sensor simulations](#demo-walkthrough).
+
+<details>
+<summary>View full dashboard screenshots</summary>
+
 <table>
   <tr>
     <td width="50%"><a href="docs/screenshots/overview.jpg"><img src="docs/screenshots/overview.jpg" width="460" alt="Ranked engines and actual versus predicted life" /></a></td>
@@ -24,6 +31,8 @@ AeroPredict replays simulated engines from all four NASA C-MAPSS datasets. You c
 </table>
 
 > Screenshots from the local dashboard using **FD001 · ENG-007 · cycle 240**. Select any image to view it at full size.
+
+</details>
 
 ---
 
@@ -108,7 +117,7 @@ AeroPredict-AI/
 ├── artifacts/          # Saved models, scalers and reports
 ├── scripts/            # Experiment and benchmark tools
 ├── tests/              # Data, model and API checks
-└── docs/               # Model guide and screenshots
+└── docs/               # Model guide, screenshots and animated demos
 ```
 
 ---
@@ -181,6 +190,24 @@ Open the [dashboard](http://127.0.0.1:8000/) or [interactive API docs](http://12
 ---
 
 ## Demo walkthrough
+
+### Switch engines
+
+Select an engine in the fleet ranking to see its estimate and prediction history. Each engine opens at its own point in the recording.
+
+![Switching between ENG-007, ENG-050, ENG-089, ENG-091 and ENG-099 updates the selected row, remaining life and chart](docs/demos/engine-switching.gif)
+
+### Replay an engine history
+
+Watch ENG-007 approach its final recorded cycle at 4× speed. The slider, sensor readings and remaining-life estimate update together.
+
+![Fleet Monitor replaying ENG-007 from cycle 240 toward cycle 259 in dark mode](docs/demos/playback.gif)
+
+### Simulate a sensor outage
+
+The recording below starts with clean readings, takes S4 offline, adds an S8 outage, restores S4 and finally resets both sensors. Follow the steps below to reproduce the first change.
+
+![What-if lab comparing the clean prediction with S4 offline, both S4 and S8 offline, and S8 offline alone](docs/demos/what-if.gif)
 
 1. **Overview** — Choose **FD001 → Calibrated CNN-GRU → ENG-007**. At cycle **240** the engine has 19 recorded cycles left. The estimate is **26.14 cycles**, an overestimate of 7.14. The nominal 90% prediction interval is 14.61–38.05 cycles.
 2. **Fleet monitor** — Select the engine ID to open its history. Step through individual cycles or replay at 1×, 2× or 4×. Drag the 3D engine to rotate it and double-click to reset. The rotor responds to fan speed and playback, with temperature and fault cues on the engine.

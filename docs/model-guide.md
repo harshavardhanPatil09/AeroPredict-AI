@@ -1,6 +1,6 @@
 # AeroPredict model guide
 
-Start with the [dashboard setup](../README.md#quick-start). Run commands from the repository root. Use `pipeline.py` for new runs. The specialist commands below can replace published models and reference reports.
+Start with the [dashboard setup](../README.md#getting-started). Run commands from the repository root. Use `pipeline.py` for new runs. The specialist commands below can replace published models and reference reports.
 
 ### Demo walkthrough
 
